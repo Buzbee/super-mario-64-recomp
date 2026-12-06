@@ -92,7 +92,29 @@ n64recomp_browser_apply_patches(${CMAKE_SOURCE_DIR}/lib)
 # One that comes out again is in already.
 file(GLOB SM64_RUNTIME_PATCHES ${CMAKE_SOURCE_DIR}/runtime-patches/*.patch)
 list(SORT SM64_RUNTIME_PATCHES)
+# Whether a patch is in: it applies backwards. A patch a later one of the same project changes the same lines as no longer
+# applies backwards, so an earlier one is in too when a later one is (a checkout a cached build left with all of them).
+function(sm64_patch_is_in patch project_dir later_patches out)
+    execute_process(COMMAND git apply --whitespace=nowarn --reverse --check ${patch}
+        WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
+    set(${out} FALSE PARENT_SCOPE)
+    if (result EQUAL 0)
+        set(${out} TRUE PARENT_SCOPE)
+        return()
+    endif()
+    foreach (later IN LISTS later_patches)
+        execute_process(COMMAND git apply --whitespace=nowarn --reverse --check ${later}
+            WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE later_result OUTPUT_QUIET ERROR_QUIET)
+        if (later_result EQUAL 0)
+            set(${out} TRUE PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+endfunction()
+
+set(sm64_remaining_patches ${SM64_RUNTIME_PATCHES})
 foreach (patch IN LISTS SM64_RUNTIME_PATCHES)
+    list(REMOVE_AT sm64_remaining_patches 0)
     get_filename_component(name ${patch} NAME)
     string(REGEX REPLACE "-[0-9]+-.*" "" project ${name})
     # plume is rt64's own submodule.
@@ -100,9 +122,15 @@ foreach (patch IN LISTS SM64_RUNTIME_PATCHES)
     if (project STREQUAL "plume")
         set(project_dir ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/plume)
     endif()
-    execute_process(COMMAND git apply --whitespace=nowarn --reverse --check ${patch}
-        WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
-    if (NOT result EQUAL 0)
+    set(later_patches "")
+    foreach (other IN LISTS sm64_remaining_patches)
+        get_filename_component(other_name ${other} NAME)
+        if (other_name MATCHES "^${project}-[0-9]+-")
+            list(APPEND later_patches ${other})
+        endif()
+    endforeach()
+    sm64_patch_is_in(${patch} ${project_dir} "${later_patches}" is_in)
+    if (NOT is_in)
         execute_process(COMMAND git apply --whitespace=nowarn ${patch}
             WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE result ERROR_VARIABLE error)
         if (NOT result EQUAL 0)
