@@ -119,6 +119,15 @@ finding that explains the game's code goes here or beside that code.
   window's (`gEXSetScissor` with LEFT and RIGHT origins, pushed and popped): the game's own 320-wide scissor is kept on
   the 4:3 middle, and a rectangle aligned past it draws clipped to it, a sliver or nothing. A label's origin defaults
   to NONE, not 0 (LEFT): text drawn at the window's edge on a screen that clears only its 4:3 (the title) stays there.
+- **Stereoscopic 3D** (`src/game/stereo.cpp`, RT64's side in `runtime-patches/rt64-0001-stereoscopic-3d.patch`). RT64
+  draws each frame twice and packs the eyes. The game is told nothing but where the sky is: every perspective projection
+  is the world (the game draws nothing else in perspective) and gets RT64's per-eye shear and lateral view shift; the
+  camera is in each object's modelview, so the lateral shift works on the matrix RT64 holds as the view, which is the
+  identity. Every orthographic projection is the HUD, which HUD Depth moves, except the sky's: `create_skybox_facing_camera`
+  gives it a matrix group whose id has 0x53 in its top byte (`sky_id`, `patches/interpolation.c`), and RT64 gives that
+  projection the shear alone, which puts it at infinity. Convergence is in game units, 100 for each point of the slider,
+  because the world is about five times Banjo's. Object culling (`obj_is_in_view`) widens by `recomp_get_stereo_cull_margin`,
+  1 with stereo off. The web page has neither the options nor the compose shader.
 - **Model detail** (`patches/enhancements.c`). Mario's level-of-detail switch (600 and 1600 units) is only drawn while
   he moves (`geo_switch_mario_stand_run`): standing, he is always the full model, so a test of it runs him. At the
   camera's usual distance a running Mario is about 860 units away, the middle model on Original. A `GEO_RENDER_RANGE`

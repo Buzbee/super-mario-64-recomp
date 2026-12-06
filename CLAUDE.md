@@ -35,7 +35,9 @@ This repo is the game: its recompilation, the patches over it, the desktop build
   the decomp's `assets/` or its build is committed but `syms/`. The icon (`icons/icon.svg`, the launcher's thumbnail and
   the program's icon by `tools/icon.py`) is drawn for the project from plain shapes: no logo, character or picture from
   the game.
-- The decomp is built only where the ROM is, never in CI.
+- The decomp is built only where the ROM is and Docker is, never in CI. CI (`ci.yml`, on pull requests) has no ROM. The one
+  workflow that has it is `release.yml`, started by hand: it reads the ROM from a private repository by secrets, has no
+  pull request or push trigger, and its zip holds no ROM.
 - The page is built where the ROM is and published to this repo's Pages (`gh-pages`), its `.data` holding nothing from
   the ROM. The desktop releases are built where the ROM is too, by `tools/release.sh` (its header says how), and
   published to GitHub Releases with their notes in `releases/`.

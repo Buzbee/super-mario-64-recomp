@@ -7,6 +7,7 @@
 #include "ultramodern/config.hpp"
 #include "recompui/recompui.h"
 #include "sm64.h"
+#include "stereo.hpp"
 
 #include <algorithm>
 
@@ -86,6 +87,12 @@ extern "C" void recomp_get_reduced_input_lag(uint8_t* rdram, recomp_context* ctx
 // nearest model (patches/enhancements.c).
 extern "C" void recomp_get_lod_divisor(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, static_cast<s32>(sm64::level_of_detail_divisor()));
+}
+
+// recomp_get_stereo_cull_margin(): how many times as wide as the screen's edges the object culling looks while stereoscopic
+// 3D is on (patches/widescreen.c), 1 when it is off.
+extern "C" void recomp_get_stereo_cull_margin(uint8_t* rdram, recomp_context* ctx) {
+    _return(ctx, sm64::stereo::frustum_margin());
 }
 
 // recomp_get_draw_distance_scale(): how many times its own drawing distance an object is drawn out to, 1 for the

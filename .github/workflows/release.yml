@@ -1,0 +1,133 @@
+# Builds a Windows package of the game from the ROM, started by hand from the Actions tab: a draft "Test build"
+# release holding the zip (drafts are visible only to the repository's collaborators). The package holds no ROM: players
+# pick theirs with Load ROM.
+#
+# The build needs the ROM (RecompiledFuncs/ is generated from it), so the workflow reads it from a private repository.
+# Setup, once:
+#   1. Make a private repository holding only baserom.us.z64 (Super Mario 64 USA, a big-endian .z64) at its root.
+#   2. Make a fine-grained personal access token with read-only "Contents" access to that repository alone.
+#   3. In this repository's Settings > Secrets and variables > Actions, add the secrets ROM_REPO (owner/name of the
+#      private repository) and ROM_REPO_TOKEN (the token).
+#
+# It has no pull request trigger and no push trigger, so the ROM token never reaches code from a fork or a branch
+# someone else pushed. It uses no third-party actions: git and the GitHub CLI, both on GitHub's runners.
+#
+# The symbols in syms/ are committed, so the decomp isn't built here (tools/build_decomp.sh still runs only where
+# Docker and the ROM are).
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GIT_TERMINAL_PROMPT: '0'
+  # The deepest files of rt64's submodules pass Windows' 260 characters.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: core.longpaths
+  GIT_CONFIG_VALUE_0: 'true'
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        run: |
+          git clone -q --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+
+      - name: Get the ROM
+        env:
+          ROM_REPO: ${{ secrets.ROM_REPO }}
+          ROM_REPO_TOKEN: ${{ secrets.ROM_REPO_TOKEN }}
+        run: |
+          [ -n "$ROM_REPO" ] && [ -n "$ROM_REPO_TOKEN" ] || { echo "::error::the secrets ROM_REPO and ROM_REPO_TOKEN aren't set (see the top of this file)"; exit 1; }
+          git clone -q --depth 1 "https://x-access-token:$ROM_REPO_TOKEN@github.com/$ROM_REPO.git" rom-src
+          mkdir -p roms
+          cp rom-src/baserom.us.z64 roms/sm64.us.z64
+          rm -rf rom-src
+          [ "$(sha1sum roms/sm64.us.z64 | cut -d' ' -f1)" = 9bef1128717f958171a4afac3ed78ee2bb4e86ce ] ||
+            { echo "::error::baserom.us.z64 isn't Super Mario 64 (USA) as a .z64"; exit 1; }
+
+      # Not the decomp (lib/sm64) beyond what patches/ includes: its headers are needed, so every submodule is updated.
+      - name: Submodules
+        run: |
+          for i in 1 2 3; do
+            git -c protocol.version=2 submodule update --init --recursive --force --depth 1 --jobs 8 && exit 0
+            echo "attempt $i failed"; sleep $((i * 15))
+          done
+          exit 1
+
+      # CMake 3.31: CMake 4 rejects the older submodules' cmake_minimum_required.
+      - name: CMake 3.31 and Ninja
+        shell: pwsh
+        run: |
+          pip install --quiet "cmake>=3.31,<3.32" ninja
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --version
+
+      # LLVM's own clang 22, as the Windows releases build with (the image's MSVC takes no clang older than 22). Only
+      # bin and the compiler's headers are unpacked. Its clang has no MIPS backend, so patches/ compiles with MSYS2's
+      # clang; llvm.org's ld.lld links MIPS ELF fine.
+      - name: LLVM 22
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\llvm.exe" `
+            https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-win64.exe
+          7z x -y -oC:\llvm22 "$env:RUNNER_TEMP\llvm.exe" bin lib\clang | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "C:\llvm22\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: MIPS clang and make
+        shell: pwsh
+        run: |
+          C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed make mingw-w64-clang-x86_64-clang
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          C:\msys64\clang64\bin\clang.exe --print-targets | Select-String mips
+          # make last on PATH: MSYS2's other tools mustn't shadow the runner's.
+          "C:\msys64\usr\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Recompile the game
+        run: |
+          clang-cl --version
+          bash tools/recompile.sh -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+
+      - name: Build
+        run: |
+          build=build/release-windows
+          cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+            -DPATCHES_C_COMPILER=C:/msys64/clang64/bin/clang.exe -DPATCHES_LD=C:/llvm22/bin/ld.lld.exe \
+            > "$build.log" 2>&1 || { tail -40 "$build.log"; exit 1; }
+          ninja -C "$build" SuperMario64Recompiled > "$build.build.log" 2>&1 ||
+            { grep -E " error|FAILED|undefined" "$build.build.log" | head -40; exit 1; }
+
+      # The same files tools/release.sh windows packs, and no ROM.
+      - name: Package
+        run: |
+          build=build/release-windows
+          name="SuperMario64Recompiled-test-$GITHUB_RUN_NUMBER-windows-x64"
+          stage="out/$name"
+          mkdir -p "$stage"
+          cp "$build"/{SuperMario64Recompiled.exe,SDL2.dll,dxil.dll,dxcompiler.dll} recompcontrollerdb.txt recomplauncher.json COPYING "$stage"/
+          # The Leia SR weaver binding, loaded at run time (absent where SR-lib wasn't built).
+          if [ -e "$build/sm64_leia_sr.dll" ]; then cp "$build/sm64_leia_sr.dll" "$stage"/; fi
+          cp -r assets "$stage"/
+          (cd out && cmake -E tar cf "$name.zip" --format=zip "$name")
+          echo "name=$name" >> "$GITHUB_ENV"
+
+      - name: Upload to a draft release
+        run: |
+          tag="test-build-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" "out/$name.zip" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Test build $GITHUB_RUN_NUMBER" --notes "Test build of $GITHUB_SHA (not published)."

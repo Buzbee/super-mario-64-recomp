@@ -12,6 +12,7 @@
 #include "recompui/renderer.h"
 #include "util/file.h"
 #include "sm64.h"
+#include "stereo.hpp"
 
 namespace {
     enum class InputLag {
@@ -206,7 +207,17 @@ void sm64::init_config() {
                 static_cast<CopyFramesToRam>(std::get<uint32_t>(cur_value)) == CopyFramesToRam::Original);
         });
 
+#ifndef __EMSCRIPTEN__
+    // Not on the web page: its RT64 has no shader to pack two eyes into one frame.
+    sm64::stereo::add_graphics_options(graphics);
+#endif
+
     recompui::config::create_sound_tab();
     recompui::config::create_mods_tab();
     recompui::config::finalize();
+
+    // The saved stereo settings, to the renderer before the first frame.
+#ifndef __EMSCRIPTEN__
+    sm64::stereo::push_config_to_renderer();
+#endif
 }

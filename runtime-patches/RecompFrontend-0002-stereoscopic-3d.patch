@@ -1,0 +1,545 @@
+diff --git a/recompinput/src/input_mapping.cpp b/recompinput/src/input_mapping.cpp
+index bfcfef4..6c47124 100644
+--- a/recompinput/src/input_mapping.cpp
++++ b/recompinput/src/input_mapping.cpp
+@@ -37,14 +37,14 @@ namespace recompinput {
+     default_game_input_device_mapping default_n64_mappings_controller = {
+         { GameInput::A,              { InputField::controller_digital(SDL_CONTROLLER_BUTTON_SOUTH) } },
+         { GameInput::B,              { InputField::controller_digital(SDL_CONTROLLER_BUTTON_WEST) } },
+-        { GameInput::L,              { InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) } },
++        { GameInput::L,              { InputField::controller_digital(SDL_CONTROLLER_BUTTON_GUIDE) } },
+         { GameInput::R,              { InputField::controller_analog( SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true) } },
+         { GameInput::Z,              { InputField::controller_analog( SDL_CONTROLLER_AXIS_TRIGGERLEFT, true) } },
+         { GameInput::START,          { InputField::controller_digital(SDL_CONTROLLER_BUTTON_START) } },
+-        { GameInput::C_LEFT,         { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTX, false), InputField::controller_digital(SDL_CONTROLLER_BUTTON_NORTH) } },
+-        { GameInput::C_RIGHT,        { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTX, true),  InputField::controller_digital(SDL_CONTROLLER_BUTTON_EAST) } },
+-        { GameInput::C_UP,           { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTY, false), InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSTICK) } },
+-        { GameInput::C_DOWN,         { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTY, true),  InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) } },
++        { GameInput::C_LEFT,         { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTX, false), InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) } },
++        { GameInput::C_RIGHT,        { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTX, true),  InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) } },
++        { GameInput::C_UP,           { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTY, false), InputField::controller_digital(SDL_CONTROLLER_BUTTON_NORTH) } },
++        { GameInput::C_DOWN,         { InputField::controller_analog( SDL_CONTROLLER_AXIS_RIGHTY, true),  InputField::controller_digital(SDL_CONTROLLER_BUTTON_EAST) } },
+         { GameInput::DPAD_LEFT,      { InputField::controller_digital(SDL_CONTROLLER_BUTTON_DPAD_LEFT) } },
+         { GameInput::DPAD_RIGHT,     { InputField::controller_digital(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) } },
+         { GameInput::DPAD_UP,        { InputField::controller_digital(SDL_CONTROLLER_BUTTON_DPAD_UP) } },
+diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/config.h
+index 38b84f5..f34d01d 100644
+--- a/recompui/include/recompui/config.h
++++ b/recompui/include/recompui/config.h
+@@ -43,6 +43,23 @@ namespace recompui {
+                 recompinput::GameInput input_id,
+                 bool clearable
+             );
++
++            // A game's move list, shown on the Controls page under the hovered button's
++            // description. `inputs` is text with {TOKENS} for the N64 buttons (A, B, Z, L, R,
++            // START, C_UP, C_DOWN, C_LEFT, C_RIGHT); each token is drawn as the icon(s) the
++            // shown profile has bound to it, so the list follows the player's controller. A
++            // C button shows both of its bindings (its two default sets), separated by " / ".
++            struct HelpEntry {
++                std::string inputs;
++                std::string name;
++                std::string description;
++            };
++            struct HelpSection {
++                std::string title;
++                std::vector<HelpEntry> entries;
++            };
++            void set_help(std::vector<HelpSection> sections);
++            const std::vector<HelpSection> &get_help();
+         }
+ 
+         namespace graphics {
+diff --git a/recompui/include/recompui/renderer.h b/recompui/include/recompui/renderer.h
+index faf130f..3b83eb5 100644
+--- a/recompui/include/recompui/renderer.h
++++ b/recompui/include/recompui/renderer.h
+@@ -62,6 +62,21 @@ namespace recompui {
+         bool RT64SamplePositionsSupported();
+         bool RT64HighPrecisionFBEnabled();
+ 
++        // Pushes stereoscopic 3D parameters that the active render context picks up
++        // before its next display list. Safe to call from any thread.
++        //   separation:   0..50 slider value.
++        //   convergence:  tenths of the 0.1..50 slider (1..500).
++        //   hudDepth:     0..100, 50 = screen plane.
++        //   autoConvergence: let the renderer's depth measurement pull the screen
++        //     plane in when geometry pops out past the comfort target. The
++        //     convergence slider stays the farthest it goes.
++        //   comfortTargetBiased: permitted pop-out in thousandths of screen width
++        //     (-50..60), biased by +50 so it travels unsigned.
++        //   ghostContrast (100 = off) and ghostBlackFloor (0 = off): crosstalk
++        //     reduction in the compose shader.
++        // MSAA is turned off while the mode is not Off, as the two are incompatible.
++        void set_stereo_config(RT64::UserConfiguration::StereoMode mode, uint32_t separation, uint32_t convergence, uint32_t hudDepth, bool autoConvergence, uint32_t comfortTargetBiased, uint32_t ghostContrast, uint32_t ghostBlackFloor, uint32_t stereoGamma);
++
+         void trigger_texture_pack_update();
+         // Texture pack directories the game provides itself (generated at runtime, for example). They rank below
+         // every enabled mod pack. Thread-safe; takes effect on the next frame.
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+index 603418e..ea48615 100644
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -4,6 +4,7 @@
+ #else
+ #include <SDL2/SDL_video.h>
+ #endif
++#include <algorithm>
+ #include <chrono>
+ 
+ #include "rt64_render_hooks.h"
+@@ -646,6 +647,61 @@ void recompui::activate_mouse() {
+     ui_state->update_focus(true, false);
+ }
+ 
++// In the stereo modes that give each eye half of the screen (side by side, cross-eye, top and
++// bottom), RT64's present queue shows the UI once in each half: squeezed into it, or, in full
++// side by side, laid out at half the window's width. Map the mouse from the half it is in back
++// to the UI's own full-window space, so the pointer acts on what is shown under it. The layout
++// is the one RT64 last presented the UI with, so the mapping follows what is on screen.
++static void remap_halved_stereo_mouse(SDL_Event& event) {
++    const RT64::RenderHookUILayout layout = RT64::GetRenderHookUILayout();
++    if (layout == RT64::RenderHookUILayout::Whole) {
++        return;
++    }
++
++    int32_t* x = nullptr;
++    int32_t* y = nullptr;
++    Uint32 window_id = 0;
++    switch (event.type) {
++    case SDL_EventType::SDL_MOUSEMOTION:
++        x = &event.motion.x;
++        y = &event.motion.y;
++        window_id = event.motion.windowID;
++        break;
++    case SDL_EventType::SDL_MOUSEBUTTONDOWN:
++    case SDL_EventType::SDL_MOUSEBUTTONUP:
++        x = &event.button.x;
++        y = &event.button.y;
++        window_id = event.button.windowID;
++        break;
++    default:
++        return;
++    }
++
++    SDL_Window* event_window = SDL_GetWindowFromID(window_id);
++    if (event_window == nullptr) {
++        event_window = window;
++    }
++    if (event_window == nullptr) {
++        return;
++    }
++
++    int width = 0;
++    int height = 0;
++    SDL_GetWindowSize(event_window, &width, &height);
++    if ((layout == RT64::RenderHookUILayout::SideBySide) && (width > 1)) {
++        const int half = width / 2;
++        *x = (std::min(*x, 2 * half - 1) % half) * 2;
++    }
++    else if ((layout == RT64::RenderHookUILayout::SideBySideFull) && (width > 1)) {
++        const int half = width / 2;
++        *x = std::min(*x, 2 * half - 1) % half;
++    }
++    else if ((layout == RT64::RenderHookUILayout::TopAndBottom) && (height > 1)) {
++        const int half = height / 2;
++        *y = (std::min(*y, 2 * half - 1) % half) * 2;
++    }
++}
++
+ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer* swap_chain_framebuffer) {
+ 
+     apply_background_input_mode();
+@@ -683,6 +739,8 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+     bool all_input_is_disabled = recompinput::all_input_disabled();
+ 
+     while (recompui::try_deque_event(cur_event)) {
++        // Before anything reads the event: mouse events reach RmlUi through more than one branch below.
++        remap_halved_stereo_mouse(cur_event);
+         bool context_capturing_input = recompui::is_context_capturing_input();
+         bool context_capturing_mouse = recompui::is_context_capturing_mouse();
+ 
+diff --git a/recompui/src/config/ui_config_option.cpp b/recompui/src/config/ui_config_option.cpp
+index 86428c9..bac2821 100644
+--- a/recompui/src/config/ui_config_option.cpp
++++ b/recompui/src/config/ui_config_option.cpp
+@@ -137,9 +137,20 @@ ConfigOptionEnum::ConfigOptionEnum(
+     details_label->set_color(theme::color::Primary);
+ 
+     auto &enum_opt = config->get_option_config<recomp::config::ConfigOptionEnum>(this->option_index);
++    // A choice with no name is a state with no button (nothing chosen yet), always listed last.
+     for (uint32_t i = 0; i < enum_opt.options.size(); i++) {
++        if (enum_opt.options[i].name.empty()) {
++            continue;
++        }
+         radio->add_option(enum_opt.options[i].name);
+     }
++    // A long list (the Game tab's Warp To) wraps onto further lines at the row's width.
++    if (enum_opt.options.size() > 6) {
++        wrapper->set_align_items(AlignItems::FlexStart);
++        radio->set_flex_wrap(FlexWrap::Wrap);
++        radio->set_gap(12.0f);
++        radio->set_flex_grow(1.0f);
++    }
+ 
+     update_value();
+     update_enum_details();
+@@ -178,6 +189,9 @@ void ConfigOptionEnum::update_enum_disabled() {
+     bool all_disabled = get_disabled();
+     auto &enum_opt = config->get_option_config<recomp::config::ConfigOptionEnum>(option_index);
+     for (uint32_t i = 0; i < enum_opt.options.size(); i++) {
++        if (enum_opt.options[i].name.empty()) {
++            continue;
++        }
+         bool enum_disabled = all_disabled || config->get_enum_option_disabled(option_index, i);
+         auto opt_element = radio->get_option_element(i);
+         opt_element->set_enabled(!enum_disabled);
+diff --git a/recompui/src/config/ui_config_page_controls.cpp b/recompui/src/config/ui_config_page_controls.cpp
+index cfaf757..7de1276 100644
+--- a/recompui/src/config/ui_config_page_controls.cpp
++++ b/recompui/src/config/ui_config_page_controls.cpp
+@@ -13,6 +13,19 @@ namespace recompui {
+ 
+ ConfigPageControls *controls_page = nullptr;
+ 
++static std::vector<config::controls::HelpSection> game_help;
++
++void config::controls::set_help(std::vector<HelpSection> sections) {
++    game_help = std::move(sections);
++    if (controls_page != nullptr) {
++        controls_page->force_update();
++    }
++}
++
++const std::vector<config::controls::HelpSection> &config::controls::get_help() {
++    return game_help;
++}
++
+ const std::string_view active_state_style_name = "cont_opt_active";
+ 
+ // Separating this out, may be a good component later to expose.
+@@ -361,6 +374,9 @@ void ConfigPageControls::render_body_mappings() {
+     recompui::ContextId context = get_current_context();
+     body->set_as_navigation_container(NavigationType::Horizontal);
+ 
++    // The right side is rebuilt below, so nothing may touch the old one meanwhile.
++    help_container = nullptr;
++
+     // left side
+     {
+         render_control_mappings();
+@@ -369,8 +385,124 @@ void ConfigPageControls::render_body_mappings() {
+     // right side
+     {
+         body->get_right()->clear_children();
++        // Stack the description and the move list: side by side (a row) put the list to the
++        // right of whatever description was showing.
++        body->get_right()->set_display(Display::Flex);
++        body->get_right()->set_flex_direction(FlexDirection::Column);
++        body->get_right()->set_align_items(AlignItems::Stretch);
++        body->get_right()->set_justify_content(JustifyContent::FlexStart);
+         description_container = context.create_element<Element>(body->get_right(), 0, "p", true);
++        description_container->set_width(100.0f, Unit::Percent);
++        // Room for the longest description (A's), so the move list always starts below it, at the
++        // same place, whether or not a button is being described.
++        description_container->set_min_height(220.0f);
+         description_container->set_text("");
++
++        help_container = context.create_element<Element>(body->get_right(), 0, "div", false);
++        help_container->set_display(Display::Block);
++        help_container->set_width(100.0f, Unit::Percent);
++        help_container->set_text_align(TextAlign::Left);
++        help_container->set_margin_top(16.0f);
++        help_container->set_max_height(70.0f, Unit::Percent);
++        help_container->set_overflow_y(Overflow::Auto);
++        render_help();
++    }
++}
++
++namespace {
++    struct HelpToken { const char *name; recompinput::GameInput input; bool c_button; };
++    const HelpToken help_tokens[] = {
++        { "A", recompinput::GameInput::A, false },
++        { "B", recompinput::GameInput::B, false },
++        { "Z", recompinput::GameInput::Z, false },
++        { "L", recompinput::GameInput::L, false },
++        { "R", recompinput::GameInput::R, false },
++        { "START", recompinput::GameInput::START, false },
++        { "C_UP", recompinput::GameInput::C_UP, true },
++        { "C_DOWN", recompinput::GameInput::C_DOWN, true },
++        { "C_LEFT", recompinput::GameInput::C_LEFT, true },
++        { "C_RIGHT", recompinput::GameInput::C_RIGHT, true },
++    };
++}
++
++// The move list under the hovered button's description. Each {TOKEN} is drawn as the icons
++// of what the shown profile has bound to that button, so it fits any controller.
++void ConfigPageControls::render_help() {
++    if (help_container == nullptr) {
++        return;
++    }
++    help_container->clear_children();
++    recompui::ContextId context = get_current_context();
++
++    for (const auto &section : config::controls::get_help()) {
++        auto title = context.create_element<Label>(help_container, section.title, theme::Typography::LabelSM);
++        title->set_margin_top(16.0f);
++        title->set_margin_bottom(6.0f);
++        title->set_color(theme::color::PrimaryL);
++
++        for (const auto &entry : section.entries) {
++            auto row = context.create_element<Element>(help_container, 0, "div", false);
++            row->set_display(Display::Flex);
++            row->set_flex_direction(FlexDirection::Row);
++            row->set_flex_wrap(FlexWrap::Wrap);
++            row->set_align_items(AlignItems::Center);
++            row->set_gap(6.0f);
++            row->set_margin_top(6.0f);
++
++            auto add_text = [&](const std::string &text, bool glyph) {
++                if (text.empty()) {
++                    return;
++                }
++                auto label = context.create_element<Label>(row, text, theme::Typography::LabelSM);
++                if (glyph) {
++                    label->set_font_family("promptfont");
++                    label->set_font_size(28.0f);
++                    label->set_line_height(28.0f);
++                }
++            };
++
++            const std::string &in = entry.inputs;
++            size_t pos = 0;
++            while (pos < in.size()) {
++                size_t open = in.find('{', pos);
++                size_t close = open == std::string::npos ? open : in.find('}', open);
++                if (close == std::string::npos) {
++                    add_text(in.substr(pos), false);
++                    break;
++                }
++                add_text(in.substr(pos, open - pos), false);
++                std::string key = in.substr(open + 1, close - open - 1);
++                pos = close + 1;
++
++                for (const auto &token : help_tokens) {
++                    if (key != token.name) {
++                        continue;
++                    }
++                    bool first = true;
++                    for (int j = 0; j < recompinput::num_bindings_per_input; j++) {
++                        std::string glyph = recompinput::profiles::get_input_binding(selected_profile_index, token.input, j).to_string();
++                        if (glyph.empty() || glyph == recompinput::unknown_device_input) {
++                            continue;
++                        }
++                        if (!first) {
++                            add_text("/", false);
++                        }
++                        add_text(glyph, true);
++                        first = false;
++                        if (!token.c_button) {
++                            break;
++                        }
++                    }
++                    break;
++                }
++            }
++
++            add_text(entry.name, false);
++            if (!entry.description.empty()) {
++                auto desc = context.create_element<Label>(help_container, entry.description, theme::Typography::Body);
++                desc->set_margin_left(4.0f);
++            }
++        }
+     }
+ }
+ 
+@@ -648,6 +780,7 @@ void ConfigPageControls::update_control_mappings() {
+             game_input_bindings.at(game_input_rows[i]->get_input_id())
+         );
+     }
++    render_help();
+ }
+ 
+ recompinput::InputDevice ConfigPageControls::get_player_input_device() {
+diff --git a/recompui/src/config/ui_config_page_controls.h b/recompui/src/config/ui_config_page_controls.h
+index 66cfeae..0bd1756 100644
+--- a/recompui/src/config/ui_config_page_controls.h
++++ b/recompui/src/config/ui_config_page_controls.h
+@@ -152,6 +152,7 @@ protected:
+     std::vector<GameInputRow*> game_input_rows;
+     IconToggle *keyboard_toggle;
+     Element *description_container = nullptr;
++    Element *help_container = nullptr;
+     on_player_bind_callback on_player_bind;
+     Element *nav_up_element = nullptr;
+     Element *first_nav_element = nullptr;
+@@ -193,6 +194,7 @@ private:
+     void render_body_players();
+     void render_body_mappings();
+     void render_control_mappings();
++    void render_help();
+     void render_footer();
+ 
+     bool should_show_mappings();
+diff --git a/recompui/src/elements/ui_radio.cpp b/recompui/src/elements/ui_radio.cpp
+index 7e5c18d..3981b01 100644
+--- a/recompui/src/elements/ui_radio.cpp
++++ b/recompui/src/elements/ui_radio.cpp
+@@ -19,6 +19,9 @@ namespace recompui {
+         set_padding_top(8.0f);
+         set_padding_bottom(8.0f - theme::border::width);
+         set_text_transform(TextTransform::Uppercase);
++        // A long list of choices must wrap between choices, never inside one.
++        set_white_space(WhiteSpace::Nowrap);
++        set_flex_shrink(0.0f);
+         set_height_auto();
+         set_opacity(1.0f);
+         hover_style.set_color(theme::color::WhiteA80);
+diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
+index f69d66e..ecf95e7 100644
+--- a/recompui/src/renderer/rt64_render_context.cpp
++++ b/recompui/src/renderer/rt64_render_context.cpp
+@@ -1,3 +1,4 @@
++#include <atomic>
+ #include <memory>
+ #include <cstring>
+ #include <variant>
+@@ -54,6 +55,32 @@ static moodycamel::ConcurrentQueue<TexturePackAction> texture_pack_action_queue;
+ static std::mutex builtin_texture_packs_mutex;
+ static std::vector<std::filesystem::path> builtin_texture_packs;
+ 
++// Stereo state pushed by set_stereo_config() and consumed on the graphics thread.
++// Each atomic lands coherently without a mutex.
++//   stereo_config_packed:
++//     bits [15:0]  separation slider (0..50)
++//     bits [31:16] convergence in tenths (1..500)
++//     bits [47:32] mode (StereoMode enum value)
++//     bits [63:48] HUD depth slider (0..100)
++//   stereo_auto_packed:
++//     bits [7:0]   comfort target biased by +50
++//     bit  [8]     auto convergence
++//     bits [16:9]  ghost contrast (100 = off)
++//     bits [24:17] ghost black floor (0 = off)
++//     bits [31:25] 3D gamma in hundredths above 1.00 (0 = off)
++// The second starts at its no-op values (contrast 100, comfort target 0).
++static std::atomic<uint64_t> stereo_config_packed{0};
++static std::atomic<uint32_t> stereo_auto_packed{(100u << 9) | 50u};
++
++// Graphics thread only.
++static bool stereo_active = false;
++static uint64_t stereo_applied_config = UINT64_MAX;
++static uint32_t stereo_applied_auto = UINT32_MAX;
++
++static RT64::UserConfiguration::StereoMode unpack_stereo_mode(uint64_t packed) {
++    return static_cast<RT64::UserConfiguration::StereoMode>((packed >> 32) & 0xFFFFu);
++}
++
+ unsigned int MI_INTR_REG = 0;
+ 
+ unsigned int DPC_START_REG = 0;
+@@ -193,7 +220,10 @@ void set_application_user_config(RT64::Application* application, const ultramode
+     }
+ 
+     application->userConfig.aspectRatio = to_rt64(config.ar_option);
+-    application->userConfig.antialiasing = to_rt64(config.msaa_option);
++    // MSAA is incompatible with stereo: the right eye would never be rendered and
++    // the auto convergence depth sampler skips multisampled targets.
++    application->userConfig.antialiasing = stereo_active ?
++        RT64::UserConfiguration::Antialiasing::None : to_rt64(config.msaa_option);
+     application->userConfig.refreshRate = to_rt64(config.rr_option);
+     application->userConfig.refreshRateTarget = config.rr_manual_value;
+     application->userConfig.internalColorFormat = to_rt64(config.hpfb_option);
+@@ -304,6 +334,9 @@ renderer::RT64Context::RT64Context(uint8_t* rdram, ultramodern::renderer::Window
+ 
+     // Set initial user config settings based on the current settings.
+     auto& cur_config = ultramodern::renderer::get_graphics_config();
++    stereo_active = unpack_stereo_mode(stereo_config_packed.load()) != RT64::UserConfiguration::StereoMode::Off;
++    stereo_applied_config = UINT64_MAX;
++    stereo_applied_auto = UINT32_MAX;
+     set_application_user_config(app.get(), cur_config);
+     app->userConfig.developerMode = debug;
+     // Force gbi depth branches to prevent LODs from kicking in.
+@@ -370,8 +403,48 @@ renderer::RT64Context::RT64Context(uint8_t* rdram, ultramodern::renderer::Window
+ 
+ renderer::RT64Context::~RT64Context() = default;
+ 
++static void apply_pending_stereo_config(RT64::Application *app) {
++    const uint64_t packed = stereo_config_packed.load();
++    const uint32_t auto_packed = stereo_auto_packed.load();
++    if ((packed == stereo_applied_config) && (auto_packed == stereo_applied_auto)) {
++        return;
++    }
++
++    const RT64::UserConfiguration::StereoMode mode = unpack_stereo_mode(packed);
++    const uint32_t convergence = static_cast<uint32_t>((packed >> 16) & 0xFFFFu);
++    app->userConfig.stereoMode = mode;
++    app->userConfig.stereoSeparation = static_cast<uint32_t>(packed & 0xFFFFu);
++    app->userConfig.stereoConvergence = convergence;
++    app->userConfig.stereoConvergenceManual = convergence;
++    app->userConfig.stereoHudDepth = static_cast<uint32_t>((packed >> 48) & 0xFFFFu);
++    app->userConfig.stereoComfortTarget = int32_t(auto_packed & 0xFFu) - 50;
++    app->userConfig.stereoAutoConvergence = (auto_packed >> 8) & 1u;
++    app->userConfig.stereoGhostContrast = (auto_packed >> 9) & 0xFFu;
++    app->userConfig.stereoGhostBlackFloor = (auto_packed >> 17) & 0xFFu;
++    app->userConfig.stereoGamma = 100u + ((auto_packed >> 25) & 0x7Fu);
++
++    // Turn MSAA off while stereo is on and restore the user's choice afterwards.
++    stereo_active = mode != RT64::UserConfiguration::StereoMode::Off;
++    const RT64::UserConfiguration::Antialiasing antialiasing = stereo_active ?
++        RT64::UserConfiguration::Antialiasing::None :
++        to_rt64(ultramodern::renderer::get_graphics_config().msaa_option);
++    const bool msaa_changed = antialiasing != app->userConfig.antialiasing;
++    app->userConfig.antialiasing = antialiasing;
++
++    // Stereo alone doesn't change the layout of render targets, so framebuffers
++    // are only discarded along with a change of sample count.
++    app->updateUserConfig(msaa_changed);
++    if (msaa_changed) {
++        app->updateMultisampling();
++    }
++
++    stereo_applied_config = packed;
++    stereo_applied_auto = auto_packed;
++}
++
+ void renderer::RT64Context::send_dl(const OSTask* task) {
+     check_texture_pack_actions();
++    apply_pending_stereo_config(app.get());
+     app->state->rsp->reset();
+     app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
+ #if defined(__EMSCRIPTEN__)
+@@ -385,6 +458,9 @@ void renderer::RT64Context::send_dl(const OSTask* task) {
+ }
+ 
+ void renderer::RT64Context::send_dummy_workload(uint32_t fb_address) {
++    // The launcher runs on these frames alone (no display lists until a game starts), so the saved
++    // stereo mode is applied here too, and the launcher's menus come out in 3D like the game's.
++    apply_pending_stereo_config(app.get());
+     app->state->listProcessBegin();
+     app->state->rdp->setColorImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 320, fb_address);
+     // G_AD_DISABLE | G_CD_MAGICSQ | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE | G_TD_CLAMP | G_TP_PERSP | G_CYC_FILL | G_PM_NPRIMITIVE
+@@ -572,6 +648,24 @@ bool renderer::RT64HighPrecisionFBEnabled() {
+     return high_precision_fb_enabled;
+ }
+ 
++void renderer::set_stereo_config(RT64::UserConfiguration::StereoMode mode, uint32_t separation, uint32_t convergence, uint32_t hudDepth, bool autoConvergence, uint32_t comfortTargetBiased, uint32_t ghostContrast, uint32_t ghostBlackFloor, uint32_t stereoGamma) {
++    separation = std::clamp<uint32_t>(separation, 0, 50);
++    convergence = std::clamp<uint32_t>(convergence, 1, 500);
++    hudDepth = std::clamp<uint32_t>(hudDepth, 0, 100);
++    comfortTargetBiased = std::clamp<uint32_t>(comfortTargetBiased, 0, 110);
++    ghostContrast = std::clamp<uint32_t>(ghostContrast, 0, 100);
++    ghostBlackFloor = std::clamp<uint32_t>(ghostBlackFloor, 0, 100);
++    stereoGamma = std::clamp<uint32_t>(stereoGamma, 100, 200);
++
++    stereo_config_packed.store(
++        (static_cast<uint64_t>(hudDepth) << 48) |
++        (static_cast<uint64_t>(static_cast<uint32_t>(mode) & 0xFFFFu) << 32) |
++        (static_cast<uint64_t>(convergence) << 16) |
++        static_cast<uint64_t>(separation));
++    stereo_auto_packed.store(comfortTargetBiased | (autoConvergence ? (1u << 8) : 0u) |
++        (ghostContrast << 9) | (ghostBlackFloor << 17) | ((stereoGamma - 100u) << 25));
++}
++
+ void renderer::trigger_texture_pack_update() {
+     texture_pack_action_queue.enqueue(TexturePackUpdateAction{});
+ }

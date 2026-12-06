@@ -48,6 +48,16 @@ has an Original value that runs the game as it shipped.
   bottom of the screen (8 of its 240, hidden on a television by its overscan) are gone, so the picture fills the
   window from top to bottom; Original keeps them. The dialogs, the menus and the coin counter stay
   centred, as the game centres them. The file select keeps its 4:3 box.
+- **Stereoscopic 3D**, off by default: the game is drawn once for each eye and packed for the display, in side by
+  side, top and bottom, full side by side, cross-eye, row, column or checkerboard interlaced (and row interlaced
+  reversed), red/cyan anaglyph, or Leia SR glasses-free (Windows, with the SR Platform installed). Stereo Separation
+  sets the depth strength, Stereo Convergence the distance that sits on the screen, Auto Convergence pulls the screen
+  plane in when something would pop out too far (Comfort Target says how far), and HUD Depth (-100 to 100 %) moves the
+  HUD, the dialogs and the text off the screen plane; Ghost Reduction and 3D Gamma tune the picture for the display.
+  The sky is flat art, so it stays behind the world, and objects at the sides are not culled for one eye. While
+  playing, Ctrl and the arrows change the separation (left, right) and the convergence (up, down), Ctrl and Page
+  Up or Down the HUD depth, and Alt in place of Ctrl takes bigger steps. Not on the web page. It draws every frame
+  twice, so it costs about twice the GPU time.
 - **Model detail**: models keep their detailed versions four times as far out. Mario switches to a plainer model at
   600 and 1600 units while he moves, which at the camera's usual distance means the middle one: with this, it is the
   full one.
@@ -139,6 +149,9 @@ of the same code compiles only what changed since the last build on that compute
 
 `tools/recompile.sh` builds N64Recomp from the submodule the first time, then translates the game. Run
 `build/SuperMario64Recompiled.exe` from the repo's root, pick the ROM with Load ROM, then Start Game.
+
+`.github/workflows/release.yml` builds a Windows zip by hand from the Actions tab, reading the ROM from a private
+repository (its header says how to set that up).
 
 The symbols in `syms/` are made from the decomp's own build of the game (`tools/build_decomp.sh`, which needs the ROM
 and Docker, then `tools/gen_syms.sh`). They only change when `lib/sm64` moves.

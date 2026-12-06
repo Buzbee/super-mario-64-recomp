@@ -92,19 +92,52 @@ n64recomp_browser_apply_patches(${CMAKE_SOURCE_DIR}/lib)
 # One that comes out again is in already.
 file(GLOB SM64_RUNTIME_PATCHES ${CMAKE_SOURCE_DIR}/runtime-patches/*.patch)
 list(SORT SM64_RUNTIME_PATCHES)
+# Whether a patch is in: it applies backwards. A patch a later one of the same project changes the same lines as no longer
+# applies backwards, so an earlier one is in too when a later one is (a checkout a cached build left with all of them).
+function(sm64_patch_is_in patch project_dir later_patches out)
+    execute_process(COMMAND git apply --whitespace=nowarn --reverse --check ${patch}
+        WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
+    set(${out} FALSE PARENT_SCOPE)
+    if (result EQUAL 0)
+        set(${out} TRUE PARENT_SCOPE)
+        return()
+    endif()
+    foreach (later IN LISTS later_patches)
+        execute_process(COMMAND git apply --whitespace=nowarn --reverse --check ${later}
+            WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE later_result OUTPUT_QUIET ERROR_QUIET)
+        if (later_result EQUAL 0)
+            set(${out} TRUE PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+endfunction()
+
+set(sm64_remaining_patches ${SM64_RUNTIME_PATCHES})
 foreach (patch IN LISTS SM64_RUNTIME_PATCHES)
+    list(REMOVE_AT sm64_remaining_patches 0)
     get_filename_component(name ${patch} NAME)
     string(REGEX REPLACE "-[0-9]+-.*" "" project ${name})
-    execute_process(COMMAND git apply --whitespace=nowarn --reverse --check ${patch}
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/lib/${project} RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
-    if (NOT result EQUAL 0)
+    # plume is rt64's own submodule.
+    set(project_dir ${CMAKE_SOURCE_DIR}/lib/${project})
+    if (project STREQUAL "plume")
+        set(project_dir ${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/plume)
+    endif()
+    set(later_patches "")
+    foreach (other IN LISTS sm64_remaining_patches)
+        get_filename_component(other_name ${other} NAME)
+        if (other_name MATCHES "^${project}-[0-9]+-")
+            list(APPEND later_patches ${other})
+        endif()
+    endforeach()
+    sm64_patch_is_in(${patch} ${project_dir} "${later_patches}" is_in)
+    if (NOT is_in)
         execute_process(COMMAND git apply --whitespace=nowarn ${patch}
-            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/lib/${project} RESULT_VARIABLE result ERROR_VARIABLE error)
+            WORKING_DIRECTORY ${project_dir} RESULT_VARIABLE result ERROR_VARIABLE error)
         if (NOT result EQUAL 0)
-            message(FATAL_ERROR "${name} doesn't apply to lib/${project}:
+            message(FATAL_ERROR "${name} doesn't apply to ${project_dir}:
 ${error}")
         endif()
-        message(STATUS "Patched lib/${project} with ${name}")
+        message(STATUS "Patched ${project_dir} with ${name}")
     endif()
 endforeach()
 
@@ -224,8 +257,28 @@ target_sources(SuperMario64Recompiled PRIVATE
     ${CMAKE_SOURCE_DIR}/src/game/config.cpp
     ${CMAKE_SOURCE_DIR}/src/game/recomp_api.cpp
     ${CMAKE_SOURCE_DIR}/src/game/hires_font.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/stereo.cpp
     ${CMAKE_SOURCE_DIR}/lib/xbrz/xbrz.cpp
 )
+# Leia SR (Simulated Reality) glasses-free output. The SDK binding is sm64_leia_sr.dll (src/leia/sm64_leia_sr.cpp), which
+# RT64 loads at run time from next to the executable: neither the executable nor RT64 links anything of the SDK. It is
+# built against lib/SR-lib (the SDK's CMake package: import libraries only, the SR runtime stays in the player's SR
+# Platform install) and delay-loads the SR DLLs, so it loads, and fails its create() cleanly, on machines without the
+# SR Platform. Windows only; without lib/SR-lib no DLL is built, and the Leia SR mode presents a plain side-by-side pair.
+if (WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/lib/SR-lib/CMakeLists.txt")
+    add_subdirectory(${CMAKE_SOURCE_DIR}/lib/SR-lib ${CMAKE_BINARY_DIR}/SR-lib)
+endif()
+if (SRLIB_FOUND)
+    add_library(sm64_leia_sr SHARED ${CMAKE_SOURCE_DIR}/src/leia/sm64_leia_sr.cpp)
+    target_include_directories(sm64_leia_sr PRIVATE ${CMAKE_SOURCE_DIR}/lib/rt64/src)
+    target_link_libraries(sm64_leia_sr PRIVATE SRLib::SR d3d12)
+    target_compile_definitions(sm64_leia_sr PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    srlib_apply_delayload(sm64_leia_sr)
+    # Built with the game: it lands next to the executable, where RT64 looks for it.
+    add_dependencies(SuperMario64Recompiled sm64_leia_sr)
+    set_target_properties(sm64_leia_sr PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+endif()
+
 if (SM64_PATCHES)
     target_sources(SuperMario64Recompiled PRIVATE ${CMAKE_SOURCE_DIR}/src/main/register_patches.cpp)
     # register_patches.cpp includes the patches' section table, which the command above writes in the middle of a

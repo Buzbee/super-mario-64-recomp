@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the decomp's US version (lib/sm64's commit) from your ROM and brings its ELF back for tools/gen_syms.sh. It runs
 # in the decomp's own build image (tools/docker/Dockerfile.decomp) with Docker, here or on a Linux host over ssh
-# (BUILD_HOST). Never in CI: the build needs the ROM.
+# (BUILD_HOST). Never in CI (not release.yml either: it uses the committed syms/): the build needs the ROM.
 #
 # `make VERSION=us` extracts the ROM's assets, builds with IDO 5.3 and checks the result against sm64.us.sha1. Then the
 # ELF is linked again with each object's .mdebug kept (sm64.ld discards it), for the static functions' symbols IDO

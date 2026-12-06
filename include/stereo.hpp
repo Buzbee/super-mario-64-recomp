@@ -1,0 +1,24 @@
+#ifndef __SM64_STEREO_HPP__
+#define __SM64_STEREO_HPP__
+
+#include "librecomp/config.hpp"
+
+// Stereoscopic 3D (stereo.cpp): the options on the Graphics tab, and what the game needs of them.
+namespace sm64::stereo {
+    // Adds the stereoscopic 3D options to the graphics tab. Call between create_graphics_tab() and
+    // recompui::config::finalize().
+    void add_graphics_options(recomp::config::Config &config);
+
+    // Sends the current settings to the renderer. Call once after finalize() so the saved settings apply from the first
+    // frame.
+    void push_config_to_renderer();
+
+    // The hotkeys: Ctrl or Alt with the arrows and Page Up and Page Down. Call once a frame.
+    void poll_hotkeys();
+
+    // Extra widening for the game's culling of objects at the screen's sides, so that an object only one eye sees isn't
+    // culled. 1.0 when stereo is off. Safe to call from any thread.
+    float frustum_margin();
+}
+
+#endif

@@ -1,5 +1,5 @@
 # Checks and builds, on Windows and Linux; nothing is deployed or released.
-# The ROM is user-supplied and never in git or CI, so RecompiledFuncs/ (generated from it) doesn't exist here: CI builds
+# The ROM is user-supplied and never in git or in this workflow (release.yml, started by hand, is the one that reads it), so RecompiledFuncs/ (generated from it) doesn't exist here: CI builds
 # every library and every object file of the program except the one that includes that output, and stops short of
 # linking. The patches need no ROM: they are compiled against lib/sm64's headers and recompiled with syms/, on Linux.
 #

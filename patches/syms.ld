@@ -18,3 +18,4 @@ recomp_get_screen_border = 0x8F000030;
 osMotorInit_recomp = 0x8F000034;
 osMotorStart_recomp = 0x8F000038;
 osMotorStop_recomp = 0x8F00003C;
+recomp_get_stereo_cull_margin = 0x8F000040;
