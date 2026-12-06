@@ -150,6 +150,9 @@ of the same code compiles only what changed since the last build on that compute
 `tools/recompile.sh` builds N64Recomp from the submodule the first time, then translates the game. Run
 `build/SuperMario64Recompiled.exe` from the repo's root, pick the ROM with Load ROM, then Start Game.
 
+`.github/workflows/release.yml` builds a Windows zip by hand from the Actions tab, reading the ROM from a private
+repository (its header says how to set that up).
+
 The symbols in `syms/` are made from the decomp's own build of the game (`tools/build_decomp.sh`, which needs the ROM
 and Docker, then `tools/gen_syms.sh`). They only change when `lib/sm64` moves.
 
