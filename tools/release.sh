@@ -103,6 +103,8 @@ windows)
     rm -rf "$stage" "$stage.zip"
     mkdir -p "$stage"
     cp "$build"/{SuperMario64Recompiled.exe,SDL2.dll,dxil.dll,dxcompiler.dll} recompcontrollerdb.txt recomplauncher.json COPYING "$stage"/
+    # The Leia SR weaver binding, loaded at run time (absent where SR-lib wasn't built).
+    if [ -e "$build/sm64_leia_sr.dll" ]; then cp "$build/sm64_leia_sr.dll" "$stage"/; fi
     cp -r assets "$stage"/
     # CMake's own zip, so packing needs nothing the build doesn't.
     (cd out && cmake -E tar cf "$name-windows-x64.zip" --format=zip "$name-windows-x64")

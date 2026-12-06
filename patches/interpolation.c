@@ -44,7 +44,8 @@
 //   turning further than CUT_ANGLE_COS in one frame. The game's smooth moves stay well below those: Mario out of a
 //   cannon moves the camera about 140 units a frame, a C-button turn about 11 degrees.
 // - Projections: the perspective (and the camera's roll) is one group per camera node, the skybox's orthographic
-//   projection one per projection node, so a field of view change and the sky's scroll are blended too.
+//   projection one per projection node, so a field of view change and the sky's scroll are blended too. The sky's has a
+//   group of its own (sky_id), which stereoscopic 3D finds it by.
 // - The skybox (create_skybox_facing_camera): the sky scrolls by an orthographic projection over a 3x3 grid of tiles that
 //   just covers the screen, so a blended scroll would uncover the grid's edge; it draws a ring of tiles more (outside the
 //   screen, so nothing changes at the game's own rate), and as many columns more as a window wider than 4:3 shows
@@ -150,6 +151,16 @@ static u32 mix_id(u32 h) {
 static u32 make_id(u32 a, u32 b, u32 c) {
     u32 h = mix_id(mix_id(mix_id(a) ^ b) ^ c);
     return (h == G_EX_ID_IGNORE || h == G_EX_ID_AUTO) ? 1 : h;
+}
+
+// The skybox's projection group (create_skybox_facing_camera). Its top byte is SKY_ID_TAG, which tells RT64's stereoscopic
+// 3D which orthographic projection is the sky: that one stays behind the world, as the HUD's do not. The rest is the
+// hash, so a cut still starts the sky's scroll afresh.
+#define SKY_ID_TAG 0x53000000
+#define SKY_ID_SEED 0x534B5950
+
+static u32 sky_id(void) {
+    return (make_id(SKY_ID_SEED, 0, sCutCount) & 0x00FFFFFF) | SKY_ID_TAG;
 }
 
 static s32 pool_index(struct GraphNodeObject *obj) {
@@ -544,7 +555,7 @@ RECOMP_PATCH Gfx *create_skybox_facing_camera(s32 playerWord, s32 backgroundWord
     // The game's top left tile is the one at the scroll; the ring starts one before it, and a screen wider than 4:3
     // (widescreen.c) needs more columns.
     columns = widescreen_sky_columns(scrollX, &firstCol);
-    dlCommandCount = 5 + (SKYBOX_GRID * columns) * 7;
+    dlCommandCount = 12 + (SKYBOX_GRID * columns) * 7;
     skybox = alloc_display_list(dlCommandCount * sizeof(Gfx));
     ortho = alloc_display_list(sizeof(*ortho));
     if (skybox == NULL || ortho == NULL) {
@@ -553,6 +564,8 @@ RECOMP_PATCH Gfx *create_skybox_facing_camera(s32 playerWord, s32 backgroundWord
     dlist = skybox;
     guOrtho(ortho, scrollX, scrollX + SCREEN_WIDTH, scrollY - SCREEN_HEIGHT, scrollY, 0.0f, 3.0f, 1.0f);
 
+    // Before dl_skybox_begin, so every projection the sky loads is the group's.
+    gEXMatrixGroupTagged(dlist++, sky_id(), G_MTX_PROJECTION);
     gSPDisplayList(dlist++, dl_skybox_begin);
     gSPMatrix(dlist++, VIRTUAL_TO_PHYSICAL(ortho), G_MTX_PROJECTION | G_MTX_MUL | G_MTX_NOPUSH);
     gSPDisplayList(dlist++, dl_skybox_tile_tex_settings);
@@ -573,6 +586,7 @@ RECOMP_PATCH Gfx *create_skybox_facing_camera(s32 playerWord, s32 backgroundWord
             gSPDisplayList(dlist++, dl_draw_quad_verts_0123);
         }
     }
+    gEXPopMatrixGroup(dlist++, G_MTX_PROJECTION);
     gSPDisplayList(dlist++, dl_skybox_end);
     gSPEndDisplayList(dlist);
     return skybox;

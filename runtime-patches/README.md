@@ -7,4 +7,10 @@ that submodule's highest, with a line here.
 ```
 RecompFrontend-0001    built-in texture packs: packs the game makes itself (Hi-res Font, src/game/hires_font.cpp),
                        loaded below every pack the player enables
+RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the menu is shown in both halves of a split
+                       screen, and its mouse follows (src/game/stereo.cpp)
+rt64-0001              stereoscopic 3D: a second pass per frame for the other eye, the per-eye projections, and the
+                       compose, depth sampling (Auto Convergence) and Leia SR paths
+plume-0001             a texture-to-buffer copy on Vulkan and D3D12, which Auto Convergence reads the depth with
+                       (plume is rt64's own submodule)
 ```

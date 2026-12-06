@@ -151,6 +151,9 @@ RECOMP_PATCH s32 obj_is_in_view(struct GraphNodeObject *node, Mat4 matrix) {
     if (aspect > ASPECT_4_3) {
         hScreenEdge *= aspect;
     }
+    // Stereoscopic 3D: each eye sees a little more at one side than the game's own view, which an object just outside
+    // it must not be culled for (1 when it is off).
+    hScreenEdge *= recomp_get_stereo_cull_margin();
 
     if (geo != NULL && geo->type == GRAPH_NODE_TYPE_CULLING_RADIUS) {
         cullingRadius = (f32) ((struct GraphNodeCullingRadius *) geo)->cullingRadius;
