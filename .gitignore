@@ -37,4 +37,4 @@ __pycache__/
 # Generated at run time from the ROM: Hi-res Font's pack (src/game/hires_font.cpp)
 /hires_font/
 /flatpak/payload/
-/flatpak/icon.svg
+/flatpak/icon.png
