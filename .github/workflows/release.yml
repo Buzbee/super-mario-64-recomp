@@ -1,6 +1,9 @@
-# Builds a Windows package of the game from the ROM, started by hand from the Actions tab: a draft "Test build"
-# release holding the zip (drafts are visible only to the repository's collaborators). The package holds no ROM: players
-# pick theirs with Load ROM.
+# Builds the game's Windows package, and its Linux archive and Flatpak bundle, from the ROM. Started by hand from the Actions tab, it makes a draft "Test build"
+# release holding the zip (drafts are visible only to the repository's collaborators). A pushed version tag (v<version_string>
+# in src/main/main.cpp) builds the same package and publishes it as the release for that tag, with releases/<tag>.md as its
+# notes. The Linux archive is tools/release.sh linux's, built in tools/docker/Dockerfile.linux's image, and the Flatpak
+# packs the same build (flatpak/): the game's code is recompiled from the ROM, which a Flatpak build can't have, so it
+# can't build from source there. The packages hold no ROM: players pick theirs with Load ROM.
 #
 # The build needs the ROM (RecompiledFuncs/ is generated from it), so the workflow reads it from a private repository.
 # Setup, once:
@@ -9,15 +12,22 @@
 #   3. In this repository's Settings > Secrets and variables > Actions, add the secrets ROM_REPO (owner/name of the
 #      private repository) and ROM_REPO_TOKEN (the token).
 #
-# It has no pull request trigger and no push trigger, so the ROM token never reaches code from a fork or a branch
-# someone else pushed. It uses no third-party actions: git and the GitHub CLI, both on GitHub's runners.
+# It has no pull request trigger and no branch push trigger, so the ROM token never reaches code from a fork or a branch
+# someone else pushed (a tag is pushed by someone with write access). It uses no third-party actions: git and the GitHub CLI, both on GitHub's runners.
 #
 # The symbols in syms/ are committed, so the decomp isn't built here (tools/build_decomp.sh still runs only where
 # Docker and the ROM are).
 name: release
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: 'Build only the Windows package (a quicker test build)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -46,6 +56,16 @@ jobs:
         run: |
           git clone -q --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
+
+      - name: Check the tag matches the version in the source
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -nE 's/^const std::string version_string = "([^"]*)";.*/\1/p' src/main/main.cpp)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME doesn't match version $version in src/main/main.cpp: update one of them, and tag again"
+            exit 1
+          fi
+          [ -f "releases/$GITHUB_REF_NAME.md" ] || { echo "::error::releases/$GITHUB_REF_NAME.md (the release notes) is missing"; exit 1; }
 
       - name: Get the ROM
         env:
@@ -116,7 +136,8 @@ jobs:
       - name: Package
         run: |
           build=build/release-windows
-          name="SuperMario64Recompiled-test-$GITHUB_RUN_NUMBER-windows-x64"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then label="$GITHUB_REF_NAME"; else label="test-$GITHUB_RUN_NUMBER"; fi
+          name="SuperMario64Recompiled-$label-windows-x64"
           stage="out/$name"
           mkdir -p "$stage"
           cp "$build"/{SuperMario64Recompiled.exe,SDL2.dll,dxil.dll,dxcompiler.dll} recompcontrollerdb.txt recomplauncher.json COPYING "$stage"/
@@ -126,8 +147,61 @@ jobs:
           (cd out && cmake -E tar cf "$name.zip" --format=zip "$name")
           echo "name=$name" >> "$GITHUB_ENV"
 
-      - name: Upload to a draft release
+      - name: Upload to the release
         run: |
-          tag="test-build-$GITHUB_RUN_NUMBER"
-          gh release create "$tag" "out/$name.zip" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "Test build $GITHUB_RUN_NUMBER" --notes "Test build of $GITHUB_SHA (not published)."
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "$GITHUB_REF_NAME" "out/$name.zip" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Super Mario 64: Recompiled $GITHUB_REF_NAME" --notes-file "releases/$GITHUB_REF_NAME.md"
+          else
+            tag="test-build-$GITHUB_RUN_NUMBER"
+            gh release create "$tag" "out/$name.zip" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+              --title "Test build $GITHUB_RUN_NUMBER" --notes "Test build of $GITHUB_SHA (not published)."
+          fi
+
+  # After the Windows job, which makes the release these files are added to.
+  linux:
+    needs: windows
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.windows_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        run: |
+          git clone -q --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+
+      - name: Get the ROM
+        env:
+          ROM_REPO: ${{ secrets.ROM_REPO }}
+          ROM_REPO_TOKEN: ${{ secrets.ROM_REPO_TOKEN }}
+        run: |
+          [ -n "$ROM_REPO" ] && [ -n "$ROM_REPO_TOKEN" ] || { echo "::error::the secrets ROM_REPO and ROM_REPO_TOKEN aren't set (see the top of this file)"; exit 1; }
+          git clone -q --depth 1 "https://x-access-token:$ROM_REPO_TOKEN@github.com/$ROM_REPO.git" rom-src
+          mkdir -p roms
+          cp rom-src/baserom.us.z64 roms/sm64.us.z64
+          rm -rf rom-src
+          [ "$(sha1sum roms/sm64.us.z64 | cut -d' ' -f1)" = 9bef1128717f958171a4afac3ed78ee2bb4e86ce ] ||
+            { echo "::error::baserom.us.z64 isn't Super Mario 64 (USA) as a .z64"; exit 1; }
+
+      # The submodules, the Docker image and the build are tools/release.sh's.
+      - name: Build the Linux archive
+        run: bash tools/release.sh linux
+
+      - name: Build the Flatpak
+        run: |
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder appstream
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.gnome.Platform//47 org.gnome.Sdk//47
+          archive=$(ls out/SuperMario64Recompiled-*-linux-x64.tar.gz)
+          base=$(basename "$archive" -linux-x64.tar.gz)
+          mkdir -p flatpak/payload
+          tar -xzf "$archive" -C flatpak/payload --strip-components=1
+          cp icons/512.png flatpak/icon.png
+          id=io.github.Buzbee.SuperMario64Recompiled
+          flatpak-builder --user --force-clean --repo=repo builddir "flatpak/$id.json"
+          flatpak build-bundle repo "out/$base.flatpak" "$id" --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: Upload to the release
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="test-build-${{ github.run_number }}"; fi
+          gh release upload "$tag" out/*.tar.gz out/*.flatpak --repo "$GITHUB_REPOSITORY" --clobber
