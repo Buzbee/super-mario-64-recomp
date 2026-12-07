@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Super Mario 64: Recompiled
+Comment=Super Mario 64 (US) recompiled for PC
+Exec=SuperMario64Recompiled
+Icon=io.github.Buzbee.SuperMario64Recompiled
+Terminal=false
+Type=Application
+Categories=Game;ActionGame;AdventureGame;
+StartupWMClass=SuperMario64Recompiled
+Keywords=mario;sm64;recompiled;n64;platformer;3d;stereoscopic;
+PrefersNonDefaultGPU=true
