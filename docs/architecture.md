@@ -127,7 +127,10 @@ finding that explains the game's code goes here or beside that code.
   gives it a matrix group whose id has 0x53 in its top byte (`sky_id`, `patches/interpolation.c`), and RT64 gives that
   projection the shear alone, which puts it at infinity. Convergence is in game units, 100 for each point of the slider,
   because the world is about five times Banjo's. Object culling (`obj_is_in_view`) widens by `recomp_get_stereo_cull_margin`,
-  1 with stereo off. The web page has neither the options nor the compose shader.
+  1 with stereo off. RT64 draws each eye at its own shape: half the window's with SbS (Full), at most 16:9 with the other
+  modes. Widescreen has to ask for that shape, not the window's (`stereo::eye_aspect_ratio`, used by `window_aspect_ratio`),
+  or HUD pieces anchored to a side land outside what the eye shows. The web page has neither the options nor the compose
+  shader.
 - **Model detail** (`patches/enhancements.c`). Mario's level-of-detail switch (600 and 1600 units) is only drawn while
   he moves (`geo_switch_mario_stand_run`): standing, he is always the full model, so a test of it runs him. At the
   camera's usual distance a running Mario is about 860 units away, the middle model on Original. A `GEO_RENDER_RANGE`

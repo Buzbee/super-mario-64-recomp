@@ -19,6 +19,11 @@ namespace sm64::stereo {
     // Extra widening for the game's culling of objects at the screen's sides, so that an object only one eye sees isn't
     // culled. 1.0 when stereo is off. Safe to call from any thread.
     float frustum_margin();
+
+    // The aspect ratio RT64 draws each eye at for a window of this size, the one the game's widescreen code has to
+    // match: half the window's width with SbS (Full), the window's capped at 16:9 with the other stereo modes, and the
+    // window's own with Stereoscopic 3D Off. Safe to call from any thread.
+    float eye_aspect_ratio(int window_width, int window_height);
 }
 
 #endif
