@@ -46,6 +46,7 @@
 
 #include "sm64.h"
 #include "stereo.hpp"
+#include "monitor.hpp"
 #include "librecomp/game.hpp"
 #include "librecomp/mods.hpp"
 #include "librecomp/helpers.hpp"
@@ -158,6 +159,7 @@ void update_gfx(void*) {
     recompinput::handle_events();
 #ifndef __EMSCRIPTEN__
     sm64::stereo::poll_hotkeys();
+    sm64::monitor::poll(window);
 #endif
 }
 

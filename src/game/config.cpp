@@ -13,6 +13,7 @@
 #include "util/file.h"
 #include "sm64.h"
 #include "stereo.hpp"
+#include "monitor.hpp"
 
 namespace {
     enum class InputLag {
@@ -210,6 +211,7 @@ void sm64::init_config() {
 #ifndef __EMSCRIPTEN__
     // Not on the web page: its RT64 has no shader to pack two eyes into one frame.
     sm64::stereo::add_graphics_options(graphics);
+    sm64::monitor::add_graphics_options(graphics);
 #endif
 
     recompui::config::create_sound_tab();

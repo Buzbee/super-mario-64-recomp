@@ -258,6 +258,7 @@ target_sources(SuperMario64Recompiled PRIVATE
     ${CMAKE_SOURCE_DIR}/src/game/recomp_api.cpp
     ${CMAKE_SOURCE_DIR}/src/game/hires_font.cpp
     ${CMAKE_SOURCE_DIR}/src/game/stereo.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/monitor.cpp
     ${CMAKE_SOURCE_DIR}/lib/xbrz/xbrz.cpp
 )
 # Leia SR (Simulated Reality) glasses-free output. The SDK binding is sm64_leia_sr.dll (src/leia/sm64_leia_sr.cpp), which

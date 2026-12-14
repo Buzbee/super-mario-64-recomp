@@ -128,6 +128,12 @@ finding that explains the game's code goes here or beside that code.
   projection the shear alone, which puts it at infinity. Convergence is in game units, 100 for each point of the slider,
   because the world is about five times Banjo's. Object culling (`obj_is_in_view`) widens by `recomp_get_stereo_cull_margin`,
   1 with stereo off. The web page has neither the options nor the compose shader.
+- **Monitor** (`src/game/monitor.cpp`). The window's monitor is picked by number, 0 leaving it to the system. A window that
+  fills its display (borderless fullscreen, which SDL does not flag as fullscreen, or one as big as its display) is
+  resized to the target monitor's bounds, not just centred, or a window as wide as one display is cut off on another;
+  an SDL fullscreen window leaves fullscreen, moves and goes back. The move repeats for the first seconds, because the
+  renderer can put the window back into fullscreen on its old display after the first one. A display duplicated at
+  another refresh rate shows a tear moving through the picture, so the game runs on one monitor.
 - **Model detail** (`patches/enhancements.c`). Mario's level-of-detail switch (600 and 1600 units) is only drawn while
   he moves (`geo_switch_mario_stand_run`): standing, he is always the full model, so a test of it runs him. At the
   camera's usual distance a running Mario is about 860 units away, the middle model on Original. A `GEO_RENDER_RANGE`
