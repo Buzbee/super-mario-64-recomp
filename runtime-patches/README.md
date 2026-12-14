@@ -5,10 +5,12 @@ of name, when it configures. A new change is a new file per submodule, `<submodu
 that submodule's highest, with a line here.
 
 ```
+N64ModernRuntime-0001  HUD Placement's 16:10 choice: the setting's value (the game's own code is src/game/recomp_api.cpp)
 RecompFrontend-0001    built-in texture packs: packs the game makes itself (Hi-res Font, src/game/hires_font.cpp),
                        loaded below every pack the player enables
 RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the menu is shown in both halves of a split
                        screen, and its mouse follows (src/game/stereo.cpp)
+RecompFrontend-0003    HUD Placement's 16:10 choice in the list, and RT64's HUD aspect for it
 rt64-0001              stereoscopic 3D: a second pass per frame for the other eye, the per-eye projections, and the
                        compose, depth sampling (Auto Convergence) and Leia SR paths
 plume-0001             a texture-to-buffer copy on Vulkan and D3D12, which Auto Convergence reads the depth with

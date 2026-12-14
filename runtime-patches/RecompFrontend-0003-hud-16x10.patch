@@ -1,0 +1,27 @@
+diff --git a/recompui/src/config/ui_config_tab_graphics.cpp b/recompui/src/config/ui_config_tab_graphics.cpp
+index 4fdf81f..307789b 100644
+--- a/recompui/src/config/ui_config_tab_graphics.cpp
++++ b/recompui/src/config/ui_config_tab_graphics.cpp
+@@ -92,6 +92,7 @@ namespace recompui {
+         static EnumOptionVector hud_ratio_mode_options = {
+             {ultramodern::renderer::HUDRatioMode::Original, "Original"},
+             {ultramodern::renderer::HUDRatioMode::Clamp16x9, "Clamp16x9", "16:9"},
++            {ultramodern::renderer::HUDRatioMode::Clamp16x10, "Clamp16x10", "16:10"},
+             {ultramodern::renderer::HUDRatioMode::Full, "Expand"},
+         };
+ 
+diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
+index ecf95e7..13e3c2d 100644
+--- a/recompui/src/renderer/rt64_render_context.cpp
++++ b/recompui/src/renderer/rt64_render_context.cpp
+@@ -214,6 +214,10 @@ void set_application_user_config(RT64::Application* application, const ultramode
+             application->userConfig.extAspectRatio = RT64::UserConfiguration::AspectRatio::Manual;
+             application->userConfig.extAspectTarget = 16.0/9.0;
+             break;
++        case ultramodern::renderer::HUDRatioMode::Clamp16x10:
++            application->userConfig.extAspectRatio = RT64::UserConfiguration::AspectRatio::Manual;
++            application->userConfig.extAspectTarget = 16.0/10.0;
++            break;
+         case ultramodern::renderer::HUDRatioMode::Full:
+             application->userConfig.extAspectRatio = RT64::UserConfiguration::AspectRatio::Expand;
+             break;
