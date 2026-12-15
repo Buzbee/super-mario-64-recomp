@@ -92,6 +92,7 @@ is closed. For the game exactly as it shipped, set every Original value:
 | Model detail | Level of Detail | `graphics.json` `level_of_detail` | `"High"` (4× the distances; `"Highest"`: always the most detailed) | `"Original"` |
 | Draw distance | Draw Distance | `graphics.json` `draw_distance` | `"High"` (4× the distances) | `"Original"` |
 | No frame copies to RAM | Copy Frames to RAM | `graphics.json` `copy_frames_to_ram` | `"Off"` (takes effect on the next start) | `"Original"` (every frame copied) |
+| Window on one monitor | Monitor | `graphics.json` `monitor` | `0` (the window opens where the system puts it; `1`: the main monitor, `2`: the next, and so on) | `0` |
 | Rumble | Rumble Strength | `general.json` `rumble_strength` | `25` (percent) | `0` (none) |
 
 Left out:
