@@ -53,7 +53,7 @@ extern "C" void recomp_get_aspect_ratio(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // recomp_get_hud_aspect_ratio(original): the aspect ratio of the area HUD Placement puts the HUD in, the one RT64
-// aligns the HUD's rectangles to: the game's own with Original, at most 16:9 with 16:9, the screen with Expand.
+// aligns the HUD's rectangles to: the game's own with Original, at most 16:9 with 16:9, at most 16:10 with 16:10, the screen with Expand.
 extern "C" void recomp_get_hud_aspect_ratio(uint8_t* rdram, recomp_context* ctx) {
     float original = _arg<0, float>(rdram, ctx);
     float aspect = window_aspect_ratio(original);
@@ -63,6 +63,9 @@ extern "C" void recomp_get_hud_aspect_ratio(uint8_t* rdram, recomp_context* ctx)
             break;
         case ultramodern::renderer::HUDRatioMode::Clamp16x9:
             aspect = std::max(std::min(aspect, 16.0f / 9.0f), original);
+            break;
+        case ultramodern::renderer::HUDRatioMode::Clamp16x10:
+            aspect = std::max(std::min(aspect, 16.0f / 10.0f), original);
             break;
         default:
             break;

@@ -1,0 +1,20 @@
+diff --git a/ultramodern/include/ultramodern/config.hpp b/ultramodern/include/ultramodern/config.hpp
+index 2f22456..99341ca 100644
+--- a/ultramodern/include/ultramodern/config.hpp
++++ b/ultramodern/include/ultramodern/config.hpp
+@@ -23,6 +23,7 @@ namespace ultramodern {
+             Original,
+             Clamp16x9,
+             Full,
++            Clamp16x10,
+             OptionCount
+         };
+         enum class GraphicsApi {
+@@ -100,6 +101,7 @@ namespace ultramodern {
+             {ultramodern::renderer::HUDRatioMode::Original, "Original"},
+             {ultramodern::renderer::HUDRatioMode::Clamp16x9, "Clamp16x9"},
+             {ultramodern::renderer::HUDRatioMode::Full, "Full"},
++            {ultramodern::renderer::HUDRatioMode::Clamp16x10, "Clamp16x10"},
+         });
+ 
+         NLOHMANN_JSON_SERIALIZE_ENUM(ultramodern::renderer::GraphicsApi, {

@@ -85,7 +85,7 @@ is closed. For the game exactly as it shipped, set every Original value:
 | Smooth motion | Framerate | `graphics.json` `rr_option` | `"Display"` (the monitor's refresh rate; `"Manual"` sets one) | `"Original"` (30 fps) |
 | Lower input lag | Input Lag | `graphics.json` `input_lag` | `"Reduced"` | `"Original"` |
 | Widescreen | Aspect Ratio | `graphics.json` `ar_option` | `"Expand"` (the window's) | `"Original"` (4:3) |
-| Widescreen HUD | HUD Placement | `graphics.json` `hr_option` | `"Clamp16x9"` (out to 16:9's edges; `"Expand"`: the window's) | `"Original"` (4:3's edges) |
+| Widescreen HUD | HUD Placement | `graphics.json` `hr_option` | `"Clamp16x9"` (out to 16:9's edges; `"Clamp16x10"`: 16:10's; `"Expand"`: the window's) | `"Original"` (4:3's edges) |
 | Rendering resolution | Resolution | `graphics.json` `res_option` | `"Auto"` (the window's size) | `"Original"` (320×240) |
 | Hi-res text | Hi-res Font | `graphics.json` `hires_font` | `"Original"` (the game's pixel art; `"On"`: smooth) | `"Original"` |
 | Anti-aliasing | MS Anti-Aliasing | `graphics.json` `msaa_option` | `"MSAA2X"` | `"None"` |
