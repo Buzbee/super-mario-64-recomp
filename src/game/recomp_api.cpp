@@ -34,8 +34,8 @@ extern "C" void recomp_yield(uint8_t* rdram, recomp_context* ctx) {
     yield_self_1ms(rdram);
 }
 
-// The aspect ratio the game is drawn at (patches/widescreen.c): the window's when Aspect Ratio is Expand, where RT64
-// widens the view to it, and the game's own (the argument, 4:3) when it is Original or the window is narrower.
+// The aspect ratio the game is drawn at (patches/widescreen.c): the window's (each eye's with stereoscopic 3D) when
+// Aspect Ratio is Expand, where RT64 widens the view to it, and the game's own (the argument, 4:3) when it is Original or the window is narrower.
 static float window_aspect_ratio(float original) {
     int width, height;
     recompui::get_window_size(width, height);
@@ -43,7 +43,8 @@ static float window_aspect_ratio(float original) {
         width <= 0 || height <= 0) {
         return original;
     }
-    return std::max(static_cast<float>(width) / height, original);
+    // With stereoscopic 3D, RT64 draws each eye at its own shape, and so must the game.
+    return std::max(sm64::stereo::eye_aspect_ratio(width, height), original);
 }
 
 // recomp_get_aspect_ratio(original): the aspect ratio of the screen the game draws to.

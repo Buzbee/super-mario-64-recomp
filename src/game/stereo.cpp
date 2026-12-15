@@ -39,6 +39,7 @@ namespace {
 
     // Written by the config callbacks, read by the game thread's culling hook.
     std::atomic<float> current_frustum_margin{1.0f};
+    std::atomic<uint32_t> current_mode{static_cast<uint32_t>(StereoMode::Off)};
 
     // The temporary value follows a slider while it is dragged, before Apply.
     template <typename T>
@@ -71,6 +72,7 @@ void sm64::stereo::push_config_to_renderer() {
     // Each separation point shifts each eye's projection by 0.002 of the half
     // width of the view. The margin is double that to leave some slack for the
     // lateral camera offset, which matters for nearby objects.
+    current_mode.store(static_cast<uint32_t>(mode));
     current_frustum_margin.store(mode == StereoMode::Off ? 1.0f : 1.0f + 2.0f * 0.002f * float(separation));
 
     recompui::renderer::set_stereo_config(mode, separation, convergence,
@@ -263,4 +265,18 @@ void sm64::stereo::poll_hotkeys() {
     push_config_to_renderer();
     std::fprintf(stderr, "[stereo] separation %.0f (%.1f%%) convergence %.1f hud depth %.0f%%\n",
         separation, separation * 0.2, convergence, hud_depth);
+}
+
+float sm64::stereo::eye_aspect_ratio(int window_width, int window_height) {
+    const float aspect = static_cast<float>(window_width) / static_cast<float>(window_height);
+    switch (static_cast<StereoMode>(current_mode.load())) {
+        case StereoMode::Off:
+            return aspect;
+        case StereoMode::SideBySideFull:
+            // Each eye fills a half of the window.
+            return aspect * 0.5f;
+        default:
+            // RT64 shows each eye at 16:9 at the widest.
+            return std::min(aspect, 16.0f / 9.0f);
+    }
 }
