@@ -13,6 +13,8 @@ RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the men
 RecompFrontend-0003    HUD Placement's 16:10 choice in the list, and RT64's HUD aspect for it
 rt64-0001              stereoscopic 3D: a second pass per frame for the other eye, the per-eye projections, and the
                        compose, depth sampling (Auto Convergence) and Leia SR paths
+rt64-0002              stereoscopic 3D: a frame with no interpolation target draws the right eye into the last color image
+                       it drew, so that eye is not left empty (the first frames after a start, some screens)
 plume-0001             a texture-to-buffer copy on Vulkan and D3D12, which Auto Convergence reads the depth with
                        (plume is rt64's own submodule)
 ```

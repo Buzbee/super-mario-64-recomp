@@ -1,0 +1,71 @@
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+index d6fe334..4cee848 100644
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -1495,6 +1495,12 @@ namespace RT64 {
+                 RenderTargetKey interpolationTargetKey;
+                 uint32_t interpolationTargetWorkload = 0;
+                 int32_t interpolationTargetFbPairIndex = -1;
++                // The color image the frame drew last, whether or not it can be interpolated. Stereoscopic 3D draws the
++                // right eye into it when there is no interpolation target (the first frames after a start, or a screen the
++                // game presents in a way that cannot be interpolated), so that eye is not left empty.
++                RenderTargetKey stereoFallbackKey;
++                uint32_t stereoFallbackWorkload = 0;
++                int32_t stereoFallbackFbPairIndex = -1;
+                 // The color images go to the present queue (colorImageAddressVector) once the frame's first display frame is
+                 // drawn, below, not here: a present that took them now chose a framebuffer this frame is about to draw, which
+                 // the presentation's SkipBuffering shows, and read it while this thread drew it. Turok 2's map, drawn in the
+@@ -1527,6 +1533,15 @@ namespace RT64 {
+                             colorSet.insert(colorImg.address);
+                         }
+ 
++                        if (stereoFallbackKey.isEmpty()) {
++                            stereoFallbackKey.fbType = Framebuffer::Type::Color;
++                            stereoFallbackKey.address = colorImg.address;
++                            stereoFallbackKey.siz = colorImg.siz;
++                            stereoFallbackKey.width = colorImg.width;
++                            stereoFallbackWorkload = uint32_t(w);
++                            stereoFallbackFbPairIndex = f;
++                        }
++
+                         if (!interpolationCandidate || !interpolationTargetKey.isEmpty()) {
+                             continue;
+                         }
+@@ -1793,7 +1808,11 @@ namespace RT64 {
+                     // RT64's override-target redirection is itself gated that way.
+                     const auto stereoModeWl = ext.sharedResources->userConfig.stereoMode;
+                     const bool stereoActiveWl = (stereoModeWl != UserConfiguration::StereoMode::Off);
+-                    if (stereoActiveWl && !usingMSAA && !workload.paused && !interpolationTargetKey.isEmpty()) {
++                    const bool stereoFallbackTarget = interpolationTargetKey.isEmpty() && !stereoFallbackKey.isEmpty();
++                    const RenderTargetKey &stereoRightKey = stereoFallbackTarget ? stereoFallbackKey : interpolationTargetKey;
++                    const uint32_t stereoRightWorkload = stereoFallbackTarget ? stereoFallbackWorkload : interpolationTargetWorkload;
++                    const int32_t stereoRightFbPairIndex = stereoFallbackTarget ? stereoFallbackFbPairIndex : interpolationTargetFbPairIndex;
++                    if (stereoActiveWl && !usingMSAA && !workload.paused && !stereoRightKey.isEmpty()) {
+                         RenderTarget *rightOverride = nullptr;
+                         uint32_t rightModifier = 0;
+                         if (overrideTarget != nullptr) {
+@@ -1806,7 +1825,7 @@ namespace RT64 {
+                                 slots.resize(slot + 1);
+                             }
+                             if (slots[slot] == nullptr) {
+-                                slots[slot] = std::make_unique<RenderTarget>(interpolationTargetKey.address, Framebuffer::Type::Color, RenderMultisampling(), usesHDR);
++                                slots[slot] = std::make_unique<RenderTarget>(stereoRightKey.address, Framebuffer::Type::Color, RenderMultisampling(), usesHDR);
+                             }
+                             rightOverride = slots[slot].get();
+                             rightModifier = 0x8000u + (slot + 1u);
+@@ -1817,13 +1836,13 @@ namespace RT64 {
+                             // is off). Right eye goes into the single stereoRightColorTarget.
+                             auto &single = ext.sharedResources->stereoRightColorTarget;
+                             if (single == nullptr) {
+-                                single = std::make_unique<RenderTarget>(interpolationTargetKey.address, Framebuffer::Type::Color, RenderMultisampling(), usesHDR);
++                                single = std::make_unique<RenderTarget>(stereoRightKey.address, Framebuffer::Type::Color, RenderMultisampling(), usesHDR);
+                             }
+                             rightOverride = single.get();
+                             rightModifier = 0x8000u;
+                         }
+                         threadRenderFrame(curFrame, prevFrame, workloadConfig, lastWorkload.debuggerRenderer, lastWorkload.debuggerCamera, curFrameWeight, prevFrameWeight, deltaTimeMs,
+-                            interpolationTargetKey, interpolationTargetWorkload, interpolationTargetFbPairIndex, rightOverride, rightModifier, velocityUploaderUsed, false /* extras already uploaded by left pass */, tileInterpolationUsed, lookAtInterpolationUsed,
++                            stereoRightKey, stereoRightWorkload, stereoRightFbPairIndex, rightOverride, rightModifier, velocityUploaderUsed, false /* extras already uploaded by left pass */, tileInterpolationUsed, lookAtInterpolationUsed,
+                             StereoEye::Right);
+                     }
+ 
