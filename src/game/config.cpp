@@ -74,12 +74,12 @@ namespace {
     const std::string copy_frames_to_ram_option = "copy_frames_to_ram";
 
     enum class CannonReticle {
-        Dot,
+        Landing,
         Original,
         OptionCount
     };
     const std::vector<recomp::config::ConfigOptionEnumOption> cannon_reticle_options = {
-        {CannonReticle::Dot, "Dot", "Dot"},
+        {CannonReticle::Landing, "Landing", "Landing"},
         {CannonReticle::Original, "Original", "Original"},
     };
     const std::string cannon_reticle_option = "cannon_reticle";
@@ -186,16 +186,17 @@ void sm64::init_config() {
     graphics.add_enum_option(
         cannon_reticle_option,
         "Cannon Reticle",
-        "A dot in the middle of the picture while Mario aims a cannon, where the shot leaves along the barrel (it then "
-        "falls under gravity). In 3D it sits as far behind the screen as the sky, so it lines up with the shot in each eye."
+        "A ring on the ground where Mario will land while he aims a cannon. The shot leaves along the barrel and then "
+        "falls, so it lands below where the barrel points; the ring is worked out with the game's own flight and floor "
+        "(it doesn't look at walls on the way). In 3D it lies on the ground at its own depth."
         "<br/>"
-        "<b>Dot:</b> shown while aiming. <b>Original:</b> nothing, as in the game.",
+        "<b>Landing:</b> shown while aiming. <b>Original:</b> nothing, as in the game.",
         cannon_reticle_options,
         CannonReticle::Original
     );
     graphics.add_option_change_callback(cannon_reticle_option,
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
-            cannon_reticle_setting = static_cast<CannonReticle>(std::get<uint32_t>(cur_value)) == CannonReticle::Dot;
+            cannon_reticle_setting = static_cast<CannonReticle>(std::get<uint32_t>(cur_value)) == CannonReticle::Landing;
         });
 
     sm64::init_hires_font();

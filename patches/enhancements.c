@@ -3,6 +3,7 @@
 
 #include "engine/graph_node.h"
 #include "engine/math_util.h"
+#include "engine/surface_collision.h"
 #include "game/camera.h"
 #include "game/game_init.h"
 #include "game/level_update.h"
@@ -76,36 +77,99 @@ RECOMP_PATCH void geo_process_level_of_detail(struct GraphNodeLevelOfDetail *nod
 }
 
 // Cannon Reticle (area.c's render_game, patched in widescreen.c, calls this between the world and the HUD). While Mario
-// aims the cannon (act_in_cannon, state 2: A fires) the game shows nothing of where the shot will go. The shot leaves
-// along the barrel, Mario's facing (pitch faceAngle[0], yaw faceAngle[1]), and the cannon's camera sits at the barrel
-// looking along it (update_in_cannon: its focus is 800 units out along that direction), so the shot's direction is the
-// middle of the picture once the camera has settled (it starts above the barrel and drops in the first eight frames:
-// sCannonYOffset). The dot is drawn in the world, not on the HUD: a perspective projection, at CANNON_DOT_DISTANCE
-// straight ahead of the camera, which RT64's stereo gives the parallax of that distance in each eye, the one the sky
-// and the far hills have, where the shot goes. On the HUD (the screen's plane) it would sit beside it in each eye by the
-// separation. It is drawn without a depth test, over what is nearer, and it takes no part in the game: no object, no
-// change to the camera or Mario, and the game's own display lists are the ones RT64 interpolates.
-#define CANNON_DOT_DISTANCE 8000.0f
-#define CANNON_DOT_SIDES 8
-// The dot's radius as a share of the view's half height at that distance, from 45 degrees of field of view (the cannon
-// camera's): 2.5 and 3.7 lines of the game's 240.
-#define CANNON_DOT_CORE (0.4142f * 2.5f / 120.0f)
-#define CANNON_DOT_EDGE (0.4142f * 3.7f / 120.0f)
+// aims the cannon (act_in_cannon, state 2: A fires) the game shows nothing of where the shot will go, and the shot is
+// not a straight line: it leaves along the barrel at 100 units a frame and then falls (act_shot_from_cannon: apply_gravity
+// takes 1 off its vertical speed each frame, down to -75), so it lands below where the barrel points. This marks that
+// landing: the shot is stepped forward as the game does (act_in_cannon's launch, then perform_air_step's four quarter
+// steps and the floor under each), to the first step at or below the floor, and a ring is drawn flat on the ground
+// there. Walls, ceilings and objects on the way are not looked at, so it is an estimate; a shot that leaves the level
+// shows nothing.
+//
+// The ring is drawn in the world, not on the HUD: its vertices are carried into the camera's view with the game's own
+// camera matrix (mtxf_lookat on the camera's position and focus, as geo_process_camera builds it) and drawn under a
+// perspective projection with an identity view. RT64's stereo shifts a world projection per eye by the parallax of each
+// point's depth, so the ring has the depth of the ground it lies on in 3D, where a HUD element would sit on the
+// screen's plane. It is drawn without a depth test, over what is nearer. It takes no part in the game: no object, no
+// change to the camera or Mario.
+#define CANNON_LANDING_SIDES 12
+#define CANNON_LANDING_FRAMES 600
+// The ring's radii on the ground, in game units (Mario's is 37).
+#define CANNON_LANDING_CORE 55.0f
+#define CANNON_LANDING_EDGE 85.0f
 
-static void cannon_dot_ring(Vtx *vtx, f32 radius, u8 shade) {
+static s32 cannon_landing_point(struct MarioState *m, f32 landing[3]) {
+    f32 pos[3];
+    f32 vel[3];
+    f32 pitchCos = coss(m->faceAngle[0]);
+    f32 pitchSin = sins(m->faceAngle[0]);
+    f32 yawSin = sins(m->faceAngle[1]);
+    f32 yawCos = coss(m->faceAngle[1]);
+    f32 floorHeight;
+    struct Surface *floor;
+    s32 frame;
     s32 i;
 
-    for (i = 0; i <= CANNON_DOT_SIDES; i++) {
-        s16 x = 0;
-        s16 y = 0;
+    // act_in_cannon's launch.
+    pos[0] = m->pos[0] + 120.0f * pitchCos * yawSin;
+    pos[1] = m->pos[1] + 120.0f * pitchSin;
+    pos[2] = m->pos[2] + 120.0f * pitchCos * yawCos;
+    vel[0] = 100.0f * pitchCos * yawSin;
+    vel[1] = 100.0f * pitchSin;
+    vel[2] = 100.0f * pitchCos * yawCos;
+
+    for (frame = 0; frame < CANNON_LANDING_FRAMES; frame++) {
+        for (i = 0; i < 4; i++) {
+            pos[0] += vel[0] / 4.0f;
+            pos[1] += vel[1] / 4.0f;
+            pos[2] += vel[2] / 4.0f;
+
+            floorHeight = find_floor(pos[0], pos[1], pos[2], &floor);
+            if (floor == NULL) {
+                return FALSE;
+            }
+            if (pos[1] <= floorHeight) {
+                landing[0] = pos[0];
+                landing[1] = floorHeight;
+                landing[2] = pos[2];
+                return TRUE;
+            }
+        }
+
+        vel[1] -= 1.0f;
+        if (vel[1] < -75.0f) {
+            vel[1] = -75.0f;
+        }
+    }
+    return FALSE;
+}
+
+// The ring's vertices: the centre and CANNON_LANDING_SIDES around it, flat on the ground at the landing, in the
+// camera's view. False when any is too near, behind the camera or too far for a vertex's 16 bits.
+static s32 cannon_landing_ring(Vtx *vtx, Mat4 view, f32 landing[3], f32 radius, u8 shade) {
+    s32 i;
+
+    for (i = 0; i <= CANNON_LANDING_SIDES; i++) {
+        f32 x = landing[0];
+        f32 y = landing[1] + 6.0f;
+        f32 z = landing[2];
+        f32 vx, vy, vz;
 
         if (i > 0) {
-            x = (s16) (sins((i - 1) << 13) * radius);
-            y = (s16) (coss((i - 1) << 13) * radius);
+            // (i - 1) twelfths of a turn.
+            s16 angle = (s16) ((i - 1) * 0x10000 / CANNON_LANDING_SIDES);
+            x += sins(angle) * radius;
+            z += coss(angle) * radius;
         }
-        vtx[i].v.ob[0] = x;
-        vtx[i].v.ob[1] = y;
-        vtx[i].v.ob[2] = (s16) -CANNON_DOT_DISTANCE;
+        vx = x * view[0][0] + y * view[1][0] + z * view[2][0] + view[3][0];
+        vy = x * view[0][1] + y * view[1][1] + z * view[2][1] + view[3][1];
+        vz = x * view[0][2] + y * view[1][2] + z * view[2][2] + view[3][2];
+        if (vz > -150.0f || vz < -12000.0f || vx > 30000.0f || vx < -30000.0f || vy > 30000.0f || vy < -30000.0f) {
+            return FALSE;
+        }
+
+        vtx[i].v.ob[0] = (s16) vx;
+        vtx[i].v.ob[1] = (s16) vy;
+        vtx[i].v.ob[2] = (s16) vz;
         vtx[i].v.flag = 0;
         vtx[i].v.tc[0] = 0;
         vtx[i].v.tc[1] = 0;
@@ -114,59 +178,47 @@ static void cannon_dot_ring(Vtx *vtx, f32 radius, u8 shade) {
         vtx[i].v.cn[2] = shade;
         vtx[i].v.cn[3] = 255;
     }
+    return TRUE;
 }
 
-void cannon_dot_draw(void) {
+void cannon_reticle_draw(void) {
     struct MarioState *m = gMarioState;
-    f32 forward[3];
-    f32 length;
-    f32 pitchCos;
-    f32 dirX, dirY, dirZ;
+    f32 landing[3];
+    Mat4 view;
     Gfx *gfxStart;
     Gfx *gfx;
     Vtx *vtx;
     Mtx *projection;
-    Mtx *view;
+    Mtx *identity;
     u16 perspNorm;
     s32 i;
 
     if (!recomp_get_cannon_reticle() || m->action != ACT_IN_CANNON || m->actionState != 2) {
         return;
     }
-
-    // Only once the camera looks along the shot (within a degree), so the dot is where the shot goes and not at a
-    // picture's middle that is not on it.
-    forward[0] = gLakituState.curFocus[0] - gLakituState.curPos[0];
-    forward[1] = gLakituState.curFocus[1] - gLakituState.curPos[1];
-    forward[2] = gLakituState.curFocus[2] - gLakituState.curPos[2];
-    length = sqrtf(forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]);
-    if (length < 1.0f) {
-        return;
-    }
-    pitchCos = coss(m->faceAngle[0]);
-    dirX = pitchCos * sins(m->faceAngle[1]);
-    dirY = sins(m->faceAngle[0]);
-    dirZ = pitchCos * coss(m->faceAngle[1]);
-    if ((forward[0] * dirX + forward[1] * dirY + forward[2] * dirZ) / length < 0.9999f) {
+    if (!cannon_landing_point(m, landing)) {
         return;
     }
 
-    vtx = alloc_display_list(sizeof(Vtx) * 2 * (CANNON_DOT_SIDES + 1));
+    mtxf_lookat(view, gLakituState.pos, gLakituState.focus, 0);
+
+    vtx = alloc_display_list(sizeof(Vtx) * 2 * (CANNON_LANDING_SIDES + 1));
     projection = alloc_display_list(sizeof(Mtx));
-    view = alloc_display_list(sizeof(Mtx));
-    gfxStart = alloc_display_list(sizeof(Gfx) * (16 + 2 * (CANNON_DOT_SIDES + 2)));
-    if (vtx == NULL || projection == NULL || view == NULL || gfxStart == NULL) {
+    identity = alloc_display_list(sizeof(Mtx));
+    gfxStart = alloc_display_list(sizeof(Gfx) * (16 + 2 * (CANNON_LANDING_SIDES + 2)));
+    if (vtx == NULL || projection == NULL || identity == NULL || gfxStart == NULL) {
+        return;
+    }
+    if (!cannon_landing_ring(vtx, view, landing, CANNON_LANDING_EDGE, 0)
+        || !cannon_landing_ring(vtx + CANNON_LANDING_SIDES + 1, view, landing, CANNON_LANDING_CORE, 255)) {
         return;
     }
     gfx = gfxStart;
 
-    cannon_dot_ring(vtx, CANNON_DOT_EDGE * CANNON_DOT_DISTANCE, 0);
-    cannon_dot_ring(vtx + CANNON_DOT_SIDES + 1, CANNON_DOT_CORE * CANNON_DOT_DISTANCE, 255);
-
-    // The game's own projection (the cannon's field of view, the near and far planes of the level's camera), and a
-    // view of nothing: the vertices are already where the camera sees them.
+    // The game's projection (45 degrees of field of view, the level camera's near and far planes), and a view of
+    // nothing: the vertices are already where the camera sees them.
     guPerspective(projection, &perspNorm, 45.0f, 4.0f / 3.0f, 100.0f, 12800.0f, 1.0f);
-    guMtxIdent(view);
+    guMtxIdent(identity);
 
     gDPPipeSync(gfx++);
     gSPClearGeometryMode(gfx++, G_ZBUFFER | G_LIGHTING | G_CULL_BOTH | G_FOG | G_TEXTURE_GEN);
@@ -177,14 +229,14 @@ void cannon_dot_draw(void) {
     gDPSetRenderMode(gfx++, G_RM_AA_OPA_SURF, G_RM_AA_OPA_SURF2);
     gSPPerspNormalize(gfx++, perspNorm);
     gSPMatrix(gfx++, VIRTUAL_TO_PHYSICAL(projection), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
-    gSPMatrix(gfx++, VIRTUAL_TO_PHYSICAL(view), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+    gSPMatrix(gfx++, VIRTUAL_TO_PHYSICAL(identity), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 
     for (i = 0; i < 2; i++) {
         s32 k;
 
-        gSPVertex(gfx++, VIRTUAL_TO_PHYSICAL(vtx + i * (CANNON_DOT_SIDES + 1)), CANNON_DOT_SIDES + 1, 0);
-        for (k = 0; k < CANNON_DOT_SIDES; k++) {
-            gSP1Triangle(gfx++, 0, 1 + k, 1 + ((k + 1) % CANNON_DOT_SIDES), 0);
+        gSPVertex(gfx++, VIRTUAL_TO_PHYSICAL(vtx + i * (CANNON_LANDING_SIDES + 1)), CANNON_LANDING_SIDES + 1, 0);
+        for (k = 0; k < CANNON_LANDING_SIDES; k++) {
+            gSP1Triangle(gfx++, 0, 1 + k, 1 + ((k + 1) % CANNON_LANDING_SIDES), 0);
         }
     }
     gSPEndDisplayList(gfx);

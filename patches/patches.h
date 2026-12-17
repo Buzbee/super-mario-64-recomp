@@ -43,7 +43,7 @@ void recomp_hires_font_scan(Gfx *list);
 void shader_survey_tick(void);
 
 // enhancements.c, called by render_game (widescreen.c) after the world is drawn.
-void cannon_dot_draw(void);
+void cannon_reticle_draw(void);
 
 // draw_distance.c, for interpolation.c's geo_process_node_and_siblings.
 struct Object;

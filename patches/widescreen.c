@@ -712,8 +712,9 @@ RECOMP_PATCH void render_game(void) {
     if (gCurrentArea != NULL && !gWarpTransition.pauseRendering) {
         geo_process_root(gCurrentArea->unk04, D_8032CE74, D_8032CE78, gFBSetColor);
 
-        // Cannon Reticle (enhancements.c): drawn in the world, with the world's viewport still set.
-        cannon_dot_draw();
+        // Cannon Reticle (enhancements.c): a ring on the ground where the shot lands, drawn in the world with the world's
+        // viewport still set.
+        cannon_reticle_draw();
 
         gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(&D_8032CF00));
 
