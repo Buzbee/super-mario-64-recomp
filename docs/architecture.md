@@ -144,6 +144,15 @@ finding that explains the game's code goes here or beside that code.
   culling and drawing distance: an object's animation advances only while it is drawn, which is why Draw Distance
   draws its far objects apart from the game's state (below), and why widescreen's wider culling (inherent to showing
   more) is under Aspect Ratio.
+- **Cannon Reticle** (`cannon_dot_draw`, `patches/enhancements.c`, called by `render_game`). The cannon's camera is at
+  the barrel looking along it: `update_in_cannon` puts the camera at Mario plus 125 up and its focus 800 units along
+  Mario's facing (`faceAngle[0]` pitch, `[1]` yaw) with `sLakituPitch` 0, and the shot (`act_in_cannon`, state 2) leaves
+  along the same angles, so the shot's direction is the middle of the picture. It is off by `sCannonYOffset` (800, falling
+  100 a frame) for the first eight frames of aiming, so the dot waits until the camera's direction (`gLakituState`) is
+  within a degree of Mario's. The dot is a world-space quad at 8000 units in front of the camera (a perspective
+  projection of its own, an identity view, no depth test), not a HUD rectangle: RT64's stereo shifts a HUD rectangle by
+  HUD Depth and puts it on the screen's plane, so each eye saw it beside a far shot by the separation, while a world
+  point at that distance gets the sky's parallax. Aiming only ever pitches up (0 to 0x38E3), so it is over the sky.
 - **Draw Distance** (`patches/draw_distance.c`, its header says how). The game hides an object while Mario is further
   from it than its `oDrawingDistance` (4000 for most): at the end of `cur_obj_update`, or in
   `load_object_collision_model` for one with collision, as Bob-omb Battlefield's Chain Chomp gate. Hidden, it still

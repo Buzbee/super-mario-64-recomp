@@ -73,10 +73,22 @@ namespace {
     };
     const std::string copy_frames_to_ram_option = "copy_frames_to_ram";
 
+    enum class CannonReticle {
+        Dot,
+        Original,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> cannon_reticle_options = {
+        {CannonReticle::Dot, "Dot", "Dot"},
+        {CannonReticle::Original, "Original", "Original"},
+    };
+    const std::string cannon_reticle_option = "cannon_reticle";
+
     // Read on the game thread every frame (src/game/recomp_api.cpp).
     std::atomic<bool> reduced_input_lag_setting{ true };
     std::atomic<uint32_t> level_of_detail_setting{ static_cast<uint32_t>(LevelOfDetail::High) };
     std::atomic<uint32_t> draw_distance_setting{ static_cast<uint32_t>(DrawDistance::High) };
+    std::atomic<bool> cannon_reticle_setting{ false };
 }
 
 bool sm64::reduced_input_lag() {
@@ -104,6 +116,10 @@ uint32_t sm64::draw_distance_scale() {
         default:
             return 1;
     }
+}
+
+bool sm64::cannon_reticle() {
+    return cannon_reticle_setting.load(std::memory_order_relaxed);
 }
 
 void sm64::init_config() {
@@ -165,6 +181,21 @@ void sm64::init_config() {
     graphics.add_option_change_callback(draw_distance_option,
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
             draw_distance_setting = std::get<uint32_t>(cur_value);
+        });
+
+    graphics.add_enum_option(
+        cannon_reticle_option,
+        "Cannon Reticle",
+        "A dot in the middle of the picture while Mario aims a cannon, where the shot leaves along the barrel (it then "
+        "falls under gravity). In 3D it sits as far behind the screen as the sky, so it lines up with the shot in each eye."
+        "<br/>"
+        "<b>Dot:</b> shown while aiming. <b>Original:</b> nothing, as in the game.",
+        cannon_reticle_options,
+        CannonReticle::Original
+    );
+    graphics.add_option_change_callback(cannon_reticle_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
+            cannon_reticle_setting = static_cast<CannonReticle>(std::get<uint32_t>(cur_value)) == CannonReticle::Dot;
         });
 
     sm64::init_hires_font();

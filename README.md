@@ -61,6 +61,10 @@ has an Original value that runs the game as it shipped.
 - **Model detail**: models keep their detailed versions four times as far out. Mario switches to a plainer model at
   600 and 1600 units while he moves, which at the camera's usual distance means the middle one: with this, it is the
   full one.
+- **Cannon reticle**, off by default (Cannon Reticle Dot turns it on): a small dot in the middle of the picture while
+  Mario aims a cannon, where the shot leaves along the barrel (it falls under gravity from there). It adds nothing to
+  the game: no object and no change to the camera or Mario. In stereoscopic 3D it is drawn in the world, as far away as
+  the sky, so it lines up with the shot in each eye.
 - **Draw distance**: objects are drawn four times as far from Mario as the game draws them. The game hides most
   objects more than 4000 units from Mario, so across a course they appeared only as he came near: the bars in front of
   the star behind Chain Chomp's gate show from Bob-omb Battlefield's start, 10,000 units away. Only what is drawn
@@ -90,6 +94,7 @@ is closed. For the game exactly as it shipped, set every Original value:
 | Hi-res text | Hi-res Font | `graphics.json` `hires_font` | `"Original"` (the game's pixel art; `"On"`: smooth) | `"Original"` |
 | Anti-aliasing | MS Anti-Aliasing | `graphics.json` `msaa_option` | `"MSAA2X"` | `"None"` |
 | Model detail | Level of Detail | `graphics.json` `level_of_detail` | `"High"` (4× the distances; `"Highest"`: always the most detailed) | `"Original"` |
+| Cannon aim dot | Cannon Reticle | `graphics.json` `cannon_reticle` | `"Original"` (no dot; `"Dot"`: the dot) | `"Original"` |
 | Draw distance | Draw Distance | `graphics.json` `draw_distance` | `"High"` (4× the distances) | `"Original"` |
 | No frame copies to RAM | Copy Frames to RAM | `graphics.json` `copy_frames_to_ram` | `"Off"` (takes effect on the next start) | `"Original"` (every frame copied) |
 | Window on one monitor | Monitor | `graphics.json` `monitor` | `0` (the window opens where the system puts it; `1`: the main monitor, `2`: the next, and so on) | `0` |

@@ -19,6 +19,7 @@ namespace sm64 {
     bool reduced_input_lag();
     uint32_t level_of_detail_divisor();
     uint32_t draw_distance_scale();
+    bool cannon_reticle();
 
     // Hi-res Font (hires_font.cpp): set up the generated texture pack in the app folder, then turn it on or off.
     void init_hires_font();
