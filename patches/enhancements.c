@@ -82,8 +82,9 @@ RECOMP_PATCH void geo_process_level_of_detail(struct GraphNodeLevelOfDetail *nod
 // takes 1 off its vertical speed each frame, down to -75), so it lands below where the barrel points. This marks that
 // landing: the shot is stepped forward as the game does (act_in_cannon's launch, then perform_air_step's four quarter
 // steps and the floor under each), to the first step at or below the floor, and a ring is drawn flat on the ground
-// there. Walls, ceilings and objects on the way are not looked at, so it is an estimate; a shot that leaves the level
-// shows nothing.
+// there, and a dotted line is drawn along the flight to it, so the way shows when the landing is out of the picture
+// (aiming high looks up, and the shot comes down below it). Walls, ceilings and objects on the way are not looked at,
+// so it is an estimate; a shot that leaves the level shows nothing.
 //
 // The ring is drawn in the world, not on the HUD: its vertices are carried into the camera's view with the game's own
 // camera matrix (mtxf_lookat on the camera's position and focus, as geo_process_camera builds it) and drawn under a
@@ -93,11 +94,16 @@ RECOMP_PATCH void geo_process_level_of_detail(struct GraphNodeLevelOfDetail *nod
 // change to the camera or Mario.
 #define CANNON_LANDING_SIDES 12
 #define CANNON_LANDING_FRAMES 600
+// The flight's dotted line: a dot every CANNON_PATH_EVERY frames of the shot's flight, so the way to the landing shows
+// when the landing itself is out of the picture (aiming high looks up, and the shot comes down below it).
+#define CANNON_PATH_EVERY 3
+#define CANNON_PATH_MAX 200
+#define CANNON_PATH_BATCH 4
 // The ring's radii on the ground, in game units (Mario's is 37).
 #define CANNON_LANDING_CORE 55.0f
 #define CANNON_LANDING_EDGE 85.0f
 
-static s32 cannon_landing_point(struct MarioState *m, f32 landing[3]) {
+static s32 cannon_landing_point(struct MarioState *m, f32 landing[3], f32 path[][3], s32 *pathCount) {
     f32 pos[3];
     f32 vel[3];
     f32 pitchCos = coss(m->faceAngle[0]);
@@ -109,6 +115,8 @@ static s32 cannon_landing_point(struct MarioState *m, f32 landing[3]) {
     s32 frame;
     s32 i;
 
+    *pathCount = 0;
+
     // act_in_cannon's launch.
     pos[0] = m->pos[0] + 120.0f * pitchCos * yawSin;
     pos[1] = m->pos[1] + 120.0f * pitchSin;
@@ -118,6 +126,12 @@ static s32 cannon_landing_point(struct MarioState *m, f32 landing[3]) {
     vel[2] = 100.0f * pitchCos * yawCos;
 
     for (frame = 0; frame < CANNON_LANDING_FRAMES; frame++) {
+        if ((frame % CANNON_PATH_EVERY) == 0 && *pathCount < CANNON_PATH_MAX) {
+            path[*pathCount][0] = pos[0];
+            path[*pathCount][1] = pos[1];
+            path[*pathCount][2] = pos[2];
+            (*pathCount)++;
+        }
         for (i = 0; i < 4; i++) {
             pos[0] += vel[0] / 4.0f;
             pos[1] += vel[1] / 4.0f;
@@ -141,6 +155,13 @@ static s32 cannon_landing_point(struct MarioState *m, f32 landing[3]) {
         }
     }
     return FALSE;
+}
+
+// A point's place in the camera's view.
+static void cannon_view_point(Mat4 view, f32 x, f32 y, f32 z, f32 out[3]) {
+    out[0] = x * view[0][0] + y * view[1][0] + z * view[2][0] + view[3][0];
+    out[1] = x * view[0][1] + y * view[1][1] + z * view[2][1] + view[3][1];
+    out[2] = x * view[0][2] + y * view[1][2] + z * view[2][2] + view[3][2];
 }
 
 // The ring's vertices: the centre and CANNON_LANDING_SIDES around it, flat on the ground at the landing, in the
@@ -184,6 +205,10 @@ static s32 cannon_landing_ring(Vtx *vtx, Mat4 view, f32 landing[3], f32 radius, 
 void cannon_reticle_draw(void) {
     struct MarioState *m = gMarioState;
     f32 landing[3];
+    f32 path[CANNON_PATH_MAX][3];
+    s32 pathCount;
+    s32 dots;
+    s32 ringOk;
     Mat4 view;
     Gfx *gfxStart;
     Gfx *gfx;
@@ -196,21 +221,56 @@ void cannon_reticle_draw(void) {
     if (!recomp_get_cannon_reticle() || m->action != ACT_IN_CANNON || m->actionState != 2) {
         return;
     }
-    if (!cannon_landing_point(m, landing)) {
+    if (!cannon_landing_point(m, landing, path, &pathCount)) {
         return;
     }
 
     mtxf_lookat(view, gLakituState.pos, gLakituState.focus, 0);
 
-    vtx = alloc_display_list(sizeof(Vtx) * 2 * (CANNON_LANDING_SIDES + 1));
+    vtx = alloc_display_list(sizeof(Vtx) * (2 * (CANNON_LANDING_SIDES + 1) + 4 * CANNON_PATH_MAX));
     projection = alloc_display_list(sizeof(Mtx));
     identity = alloc_display_list(sizeof(Mtx));
-    gfxStart = alloc_display_list(sizeof(Gfx) * (16 + 2 * (CANNON_LANDING_SIDES + 2)));
+    gfxStart = alloc_display_list(sizeof(Gfx) * (16 + 2 * (CANNON_LANDING_SIDES + 2)
+                                                 + (CANNON_PATH_MAX / CANNON_PATH_BATCH + 1) * (1 + 2 * CANNON_PATH_BATCH)));
     if (vtx == NULL || projection == NULL || identity == NULL || gfxStart == NULL) {
         return;
     }
-    if (!cannon_landing_ring(vtx, view, landing, CANNON_LANDING_EDGE, 0)
-        || !cannon_landing_ring(vtx + CANNON_LANDING_SIDES + 1, view, landing, CANNON_LANDING_CORE, 255)) {
+    // The ring may be out of the picture (behind the camera when aiming high); the dotted line is still drawn.
+    ringOk = cannon_landing_ring(vtx, view, landing, CANNON_LANDING_EDGE, 0)
+        && cannon_landing_ring(vtx + CANNON_LANDING_SIDES + 1, view, landing, CANNON_LANDING_CORE, 255);
+
+    // The dots, each a small square facing the camera whose size grows with its distance, so it stays a few pixels.
+    dots = 0;
+    for (i = 0; i < pathCount; i++) {
+        f32 v[3];
+        f32 half;
+        Vtx *d = vtx + 2 * (CANNON_LANDING_SIDES + 1) + 4 * dots;
+        s32 k;
+
+        cannon_view_point(view, path[i][0], path[i][1], path[i][2], v);
+        if (v[2] > -150.0f || v[2] < -12000.0f || v[0] > 30000.0f || v[0] < -30000.0f || v[1] > 30000.0f
+            || v[1] < -30000.0f) {
+            continue;
+        }
+        half = -v[2] * 0.006f;
+        if (half < 12.0f) {
+            half = 12.0f;
+        }
+        for (k = 0; k < 4; k++) {
+            d[k].v.ob[0] = (s16) (v[0] + ((k & 1) ? half : -half));
+            d[k].v.ob[1] = (s16) (v[1] + ((k & 2) ? half : -half));
+            d[k].v.ob[2] = (s16) v[2];
+            d[k].v.flag = 0;
+            d[k].v.tc[0] = 0;
+            d[k].v.tc[1] = 0;
+            d[k].v.cn[0] = 255;
+            d[k].v.cn[1] = 255;
+            d[k].v.cn[2] = 255;
+            d[k].v.cn[3] = 255;
+        }
+        dots++;
+    }
+    if (!ringOk && dots == 0) {
         return;
     }
     gfx = gfxStart;
@@ -231,12 +291,23 @@ void cannon_reticle_draw(void) {
     gSPMatrix(gfx++, VIRTUAL_TO_PHYSICAL(projection), G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
     gSPMatrix(gfx++, VIRTUAL_TO_PHYSICAL(identity), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 
-    for (i = 0; i < 2; i++) {
+    for (i = 0; ringOk && i < 2; i++) {
         s32 k;
 
         gSPVertex(gfx++, VIRTUAL_TO_PHYSICAL(vtx + i * (CANNON_LANDING_SIDES + 1)), CANNON_LANDING_SIDES + 1, 0);
         for (k = 0; k < CANNON_LANDING_SIDES; k++) {
             gSP1Triangle(gfx++, 0, 1 + k, 1 + ((k + 1) % CANNON_LANDING_SIDES), 0);
+        }
+    }
+
+    for (i = 0; i < dots; i += CANNON_PATH_BATCH) {
+        s32 count = (dots - i < CANNON_PATH_BATCH) ? (dots - i) : CANNON_PATH_BATCH;
+        s32 k;
+
+        gSPVertex(gfx++, VIRTUAL_TO_PHYSICAL(vtx + 2 * (CANNON_LANDING_SIDES + 1) + 4 * i), 4 * count, 0);
+        for (k = 0; k < count; k++) {
+            gSP1Triangle(gfx++, 4 * k, 4 * k + 1, 4 * k + 2, 0);
+            gSP1Triangle(gfx++, 4 * k + 1, 4 * k + 3, 4 * k + 2, 0);
         }
     }
     gSPEndDisplayList(gfx);

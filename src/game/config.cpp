@@ -186,9 +186,10 @@ void sm64::init_config() {
     graphics.add_enum_option(
         cannon_reticle_option,
         "Cannon Reticle",
-        "A ring on the ground where Mario will land while he aims a cannon. The shot leaves along the barrel and then "
-        "falls, so it lands below where the barrel points; the ring is worked out with the game's own flight and floor "
-        "(it doesn't look at walls on the way). In 3D it lies on the ground at its own depth."
+        "A ring on the ground where Mario will land while he aims a cannon, and a dotted line along the flight to it. "
+        "The shot leaves along the barrel and then falls, so it lands below where the barrel points (out of the picture "
+        "when you aim high); the flight is worked out with the game's own physics and floor (it doesn't look at walls "
+        "on the way). In 3D the ring and the dots lie in the world at their own depth."
         "<br/>"
         "<b>Landing:</b> shown while aiming. <b>Original:</b> nothing, as in the game.",
         cannon_reticle_options,
