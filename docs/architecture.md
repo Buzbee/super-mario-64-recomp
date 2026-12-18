@@ -157,8 +157,10 @@ finding that explains the game's code goes here or beside that code.
   own and an identity view, with no depth test. RT64's stereo shifts a HUD rectangle by HUD Depth and puts it on the
   screen's plane, but gives a world point the parallax of its depth, so the ring and the dots have the world's. Mario's own camera
   while aiming sits at the barrel looking along it, which is the direction of the launch, not the landing.
-- **Quick Save** (`src/game/quick_state.cpp`, its header says how). The state is N64ModernRuntime's
-  (`librecomp/save_states.hpp`, `ultramodern/save_states.hpp`): the game's threads are host threads whose place in the
+- **Quick Save** (`src/game/quick_state.cpp`, its header says how). The state is N64ModernRuntime's, from
+  `runtime-patches/N64ModernRuntime-0002-save-states.patch` (upstream has no save states; this is Conker's Bad Fur Day:
+  Recompiled's module without its netplay, with the ROM read as it is, SM64's code being stored raw; the page keeps
+  upstream's timers) (`librecomp/save_states.hpp`, `ultramodern/save_states.hpp`): the game's threads are host threads whose place in the
   game's code sits on their native stacks, which can't be written to a file, so a state is taken and loaded only at a safe
   point, when every thread but the running one waits at a known place and nothing is on its way to the game
   (`ultramodern::save_states::set_safe_point_callback`, asked for with `set_safe_points_wanted` only while a key is
