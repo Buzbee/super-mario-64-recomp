@@ -14,6 +14,7 @@
 #include "sm64.h"
 #include "stereo.hpp"
 #include "monitor.hpp"
+#include "quick_state.hpp"
 
 namespace {
     enum class InputLag {
@@ -83,6 +84,17 @@ namespace {
         {CannonReticle::Original, "Original", "Original"},
     };
     const std::string cannon_reticle_option = "cannon_reticle";
+
+    enum class QuickSave {
+        On,
+        Original,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> quick_save_options = {
+        {QuickSave::On, "On", "On"},
+        {QuickSave::Original, "Original", "Original"},
+    };
+    const std::string quick_save_option = "quick_save";
 
     // Read on the game thread every frame (src/game/recomp_api.cpp).
     std::atomic<bool> reduced_input_lag_setting{ true };
@@ -199,6 +211,26 @@ void sm64::init_config() {
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
             cannon_reticle_setting = static_cast<CannonReticle>(std::get<uint32_t>(cur_value)) == CannonReticle::Landing;
         });
+
+#ifndef __EMSCRIPTEN__
+    graphics.add_enum_option(
+        quick_save_option,
+        "Quick Save",
+        "One save state kept in memory, to try a risky jump again: <b>F5</b> saves it and <b>F9</b> loads it (on a "
+        "gamepad, hold Back and press the D-pad down to save or up to load). The result shows in the window's title for "
+        "a moment. It holds the game as it was at the safe moment after the key: the game's memory, its threads and "
+        "its clock, not the game's own save file. It is lost when the game closes, and what the patches remember from "
+        "the last frame is not in it, so the first frame after a load can be off."
+        "<br/>"
+        "<b>On:</b> the keys work. <b>Original:</b> nothing, as in the game.",
+        quick_save_options,
+        QuickSave::Original
+    );
+    graphics.add_option_change_callback(quick_save_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
+            sm64::quick_state::set_enabled(static_cast<QuickSave>(std::get<uint32_t>(cur_value)) == QuickSave::On);
+        });
+#endif
 
     sm64::init_hires_font();
     graphics.add_enum_option(

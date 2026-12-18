@@ -157,6 +157,14 @@ finding that explains the game's code goes here or beside that code.
   own and an identity view, with no depth test. RT64's stereo shifts a HUD rectangle by HUD Depth and puts it on the
   screen's plane, but gives a world point the parallax of its depth, so the ring and the dots have the world's. Mario's own camera
   while aiming sits at the barrel looking along it, which is the direction of the launch, not the landing.
+- **Quick Save** (`src/game/quick_state.cpp`, its header says how). The state is N64ModernRuntime's
+  (`librecomp/save_states.hpp`, `ultramodern/save_states.hpp`): the game's threads are host threads whose place in the
+  game's code sits on their native stacks, which can't be written to a file, so a state is taken and loaded only at a safe
+  point, when every thread but the running one waits at a known place and nothing is on its way to the game
+  (`ultramodern::save_states::set_safe_point_callback`, asked for with `set_safe_points_wanted` only while a key is
+  pending). It holds the game's 8 MB, each thread's registers, the clock, the timers and the VI. It does not hold the
+  memory past the 8 MB (the patches' own), the renderer's state or the sound queued for the speakers. Not run when it was
+  written: the first test is a save and a load a few seconds apart in a course.
 - **Draw Distance** (`patches/draw_distance.c`, its header says how). The game hides an object while Mario is further
   from it than its `oDrawingDistance` (4000 for most): at the end of `cur_obj_update`, or in
   `load_object_collision_model` for one with collision, as Bob-omb Battlefield's Chain Chomp gate. Hidden, it still
