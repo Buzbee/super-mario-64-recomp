@@ -144,6 +144,19 @@ finding that explains the game's code goes here or beside that code.
   culling and drawing distance: an object's animation advances only while it is drawn, which is why Draw Distance
   draws its far objects apart from the game's state (below), and why widescreen's wider culling (inherent to showing
   more) is under Aspect Ratio.
+- **Cannon Reticle** (`cannon_reticle_draw`, `patches/enhancements.c`, called by `render_game`). The cannon's shot is not
+  a straight line: `act_in_cannon` (state 2, A) sets the forward speed to 100 times the cosine of the barrel's pitch, the
+  vertical speed to 100 times its sine, and moves Mario 120 units along the barrel; `act_shot_from_cannon` then runs
+  `perform_air_step` (four quarter steps, each looking at the floor under the intended position) and afterwards
+  `apply_gravity`, which for this action takes 1 off the vertical speed a frame, down to -75. The ring steps the same way
+  to the first quarter step at or below `find_floor`, and ignores walls, ceilings and objects. The flight's position every
+  third frame (up to 200) is drawn as a dotted line of small squares facing the camera, each sized by its depth so it
+  stays a few pixels wide; the line shows the way to the ring when aiming high looks up and the landing is behind the
+  camera. The ring is drawn flat on the ground in the world, not on the HUD (as are the dots): its vertices go into the camera's view with `mtxf_lookat` on `gLakituState`'s
+  position and focus (what `update_graph_node_camera` hands `geo_process_camera`), under a perspective projection of its
+  own and an identity view, with no depth test. RT64's stereo shifts a HUD rectangle by HUD Depth and puts it on the
+  screen's plane, but gives a world point the parallax of its depth, so the ring and the dots have the world's. Mario's own camera
+  while aiming sits at the barrel looking along it, which is the direction of the launch, not the landing.
 - **Draw Distance** (`patches/draw_distance.c`, its header says how). The game hides an object while Mario is further
   from it than its `oDrawingDistance` (4000 for most): at the end of `cur_obj_update`, or in
   `load_object_collision_model` for one with collision, as Bob-omb Battlefield's Chain Chomp gate. Hidden, it still

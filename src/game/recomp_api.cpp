@@ -104,3 +104,8 @@ extern "C" void recomp_get_stereo_cull_margin(uint8_t* rdram, recomp_context* ct
 extern "C" void recomp_get_draw_distance_scale(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, static_cast<s32>(sm64::draw_distance_scale()));
 }
+
+// recomp_get_cannon_reticle(): 1 when Cannon Reticle draws its dot (patches/enhancements.c).
+extern "C" void recomp_get_cannon_reticle(uint8_t* rdram, recomp_context* ctx) {
+    _return<s32>(ctx, sm64::cannon_reticle() ? 1 : 0);
+}

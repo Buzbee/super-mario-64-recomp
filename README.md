@@ -61,6 +61,12 @@ has an Original value that runs the game as it shipped.
 - **Model detail**: models keep their detailed versions four times as far out. Mario switches to a plainer model at
   600 and 1600 units while he moves, which at the camera's usual distance means the middle one: with this, it is the
   full one.
+- **Cannon reticle**, off by default (Cannon Reticle Landing turns it on): a ring on the ground where Mario will land
+  while he aims a cannon, and a dotted line along the flight to it. The shot leaves along the barrel and then falls
+  under gravity, so it lands below where the barrel points, and out of the picture when you aim high; the dots show the
+  way. The flight is worked out with the game's own physics and floor, without looking at walls on the way, so it is an
+  estimate. It adds nothing to the game: no object and no change to the camera or Mario. In stereoscopic 3D each dot
+  and the ring lie in the world at their own depth.
 - **Draw distance**: objects are drawn four times as far from Mario as the game draws them. The game hides most
   objects more than 4000 units from Mario, so across a course they appeared only as he came near: the bars in front of
   the star behind Chain Chomp's gate show from Bob-omb Battlefield's start, 10,000 units away. Only what is drawn
@@ -90,6 +96,7 @@ is closed. For the game exactly as it shipped, set every Original value:
 | Hi-res text | Hi-res Font | `graphics.json` `hires_font` | `"Original"` (the game's pixel art; `"On"`: smooth) | `"Original"` |
 | Anti-aliasing | MS Anti-Aliasing | `graphics.json` `msaa_option` | `"MSAA2X"` | `"None"` |
 | Model detail | Level of Detail | `graphics.json` `level_of_detail` | `"High"` (4× the distances; `"Highest"`: always the most detailed) | `"Original"` |
+| Cannon landing mark | Cannon Reticle | `graphics.json` `cannon_reticle` | `"Original"` (nothing; `"Landing"`: the landing ring and the dotted flight) | `"Original"` |
 | Draw distance | Draw Distance | `graphics.json` `draw_distance` | `"High"` (4× the distances) | `"Original"` |
 | No frame copies to RAM | Copy Frames to RAM | `graphics.json` `copy_frames_to_ram` | `"Off"` (takes effect on the next start) | `"Original"` (every frame copied) |
 | Window on one monitor | Monitor | `graphics.json` `monitor` | `0` (the window opens where the system puts it; `1`: the main monitor, `2`: the next, and so on) | `0` |
