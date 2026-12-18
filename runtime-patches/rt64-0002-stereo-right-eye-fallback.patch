@@ -1,25 +1,29 @@
 diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
-index d6fe334..4cee848 100644
+index d6fe334..aea8fde 100644
 --- a/src/hle/rt64_workload_queue.cpp
 +++ b/src/hle/rt64_workload_queue.cpp
-@@ -1495,6 +1495,12 @@ namespace RT64 {
+@@ -1495,6 +1495,15 @@ namespace RT64 {
                  RenderTargetKey interpolationTargetKey;
                  uint32_t interpolationTargetWorkload = 0;
                  int32_t interpolationTargetFbPairIndex = -1;
-+                // The color image the frame drew last, whether or not it can be interpolated. Stereoscopic 3D draws the
++                // The color image the frame drew last that the game can present early (the one the present shows as the left
++                // eye), whether or not it can be interpolated; failing that, the last one drawn. Stereoscopic 3D draws the
 +                // right eye into it when there is no interpolation target (the first frames after a start, or a screen the
-+                // game presents in a way that cannot be interpolated), so that eye is not left empty.
++                // game presents in a way that cannot be interpolated), so that eye is not left empty. A color image that
++                // is not the one shown, drawn into the right eye, showed only part of the picture.
 +                RenderTargetKey stereoFallbackKey;
++                bool stereoFallbackIsCandidate = false;
 +                uint32_t stereoFallbackWorkload = 0;
 +                int32_t stereoFallbackFbPairIndex = -1;
                  // The color images go to the present queue (colorImageAddressVector) once the frame's first display frame is
                  // drawn, below, not here: a present that took them now chose a framebuffer this frame is about to draw, which
                  // the presentation's SkipBuffering shows, and read it while this thread drew it. Turok 2's map, drawn in the
-@@ -1527,6 +1533,15 @@ namespace RT64 {
+@@ -1527,6 +1536,16 @@ namespace RT64 {
                              colorSet.insert(colorImg.address);
                          }
  
-+                        if (stereoFallbackKey.isEmpty()) {
++                        if (stereoFallbackKey.isEmpty() || (interpolationCandidate && !stereoFallbackIsCandidate)) {
++                            stereoFallbackIsCandidate = interpolationCandidate;
 +                            stereoFallbackKey.fbType = Framebuffer::Type::Color;
 +                            stereoFallbackKey.address = colorImg.address;
 +                            stereoFallbackKey.siz = colorImg.siz;
@@ -31,7 +35,7 @@ index d6fe334..4cee848 100644
                          if (!interpolationCandidate || !interpolationTargetKey.isEmpty()) {
                              continue;
                          }
-@@ -1793,7 +1808,11 @@ namespace RT64 {
+@@ -1793,7 +1812,11 @@ namespace RT64 {
                      // RT64's override-target redirection is itself gated that way.
                      const auto stereoModeWl = ext.sharedResources->userConfig.stereoMode;
                      const bool stereoActiveWl = (stereoModeWl != UserConfiguration::StereoMode::Off);
@@ -44,7 +48,7 @@ index d6fe334..4cee848 100644
                          RenderTarget *rightOverride = nullptr;
                          uint32_t rightModifier = 0;
                          if (overrideTarget != nullptr) {
-@@ -1806,7 +1825,7 @@ namespace RT64 {
+@@ -1806,7 +1829,7 @@ namespace RT64 {
                                  slots.resize(slot + 1);
                              }
                              if (slots[slot] == nullptr) {
@@ -53,7 +57,7 @@ index d6fe334..4cee848 100644
                              }
                              rightOverride = slots[slot].get();
                              rightModifier = 0x8000u + (slot + 1u);
-@@ -1817,13 +1836,13 @@ namespace RT64 {
+@@ -1817,13 +1840,13 @@ namespace RT64 {
                              // is off). Right eye goes into the single stereoRightColorTarget.
                              auto &single = ext.sharedResources->stereoRightColorTarget;
                              if (single == nullptr) {
