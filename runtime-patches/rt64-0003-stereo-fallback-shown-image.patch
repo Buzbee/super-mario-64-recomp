@@ -1,0 +1,30 @@
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+index 4cee848..aea8fde 100644
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -1495,10 +1495,13 @@ namespace RT64 {
+                 RenderTargetKey interpolationTargetKey;
+                 uint32_t interpolationTargetWorkload = 0;
+                 int32_t interpolationTargetFbPairIndex = -1;
+-                // The color image the frame drew last, whether or not it can be interpolated. Stereoscopic 3D draws the
++                // The color image the frame drew last that the game can present early (the one the present shows as the left
++                // eye), whether or not it can be interpolated; failing that, the last one drawn. Stereoscopic 3D draws the
+                 // right eye into it when there is no interpolation target (the first frames after a start, or a screen the
+-                // game presents in a way that cannot be interpolated), so that eye is not left empty.
++                // game presents in a way that cannot be interpolated), so that eye is not left empty. A color image that
++                // is not the one shown, drawn into the right eye, showed only part of the picture.
+                 RenderTargetKey stereoFallbackKey;
++                bool stereoFallbackIsCandidate = false;
+                 uint32_t stereoFallbackWorkload = 0;
+                 int32_t stereoFallbackFbPairIndex = -1;
+                 // The color images go to the present queue (colorImageAddressVector) once the frame's first display frame is
+@@ -1533,7 +1536,8 @@ namespace RT64 {
+                             colorSet.insert(colorImg.address);
+                         }
+ 
+-                        if (stereoFallbackKey.isEmpty()) {
++                        if (stereoFallbackKey.isEmpty() || (interpolationCandidate && !stereoFallbackIsCandidate)) {
++                            stereoFallbackIsCandidate = interpolationCandidate;
+                             stereoFallbackKey.fbType = Framebuffer::Type::Color;
+                             stereoFallbackKey.address = colorImg.address;
+                             stereoFallbackKey.siz = colorImg.siz;

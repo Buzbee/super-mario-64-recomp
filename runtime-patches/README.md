@@ -15,6 +15,7 @@ rt64-0001              stereoscopic 3D: a second pass per frame for the other ey
                        compose, depth sampling (Auto Convergence) and Leia SR paths
 rt64-0002              stereoscopic 3D: a frame with no interpolation target draws the right eye into the last color image
                        it drew, so that eye is not left empty (the first frames after a start, some screens)
+rt64-0003              the image that fallback draws the right eye into is the one the present shows as the left eye
 plume-0001             a texture-to-buffer copy on Vulkan and D3D12, which Auto Convergence reads the depth with
                        (plume is rt64's own submodule)
 ```
