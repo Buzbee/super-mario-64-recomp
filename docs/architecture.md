@@ -157,6 +157,26 @@ finding that explains the game's code goes here or beside that code.
   own and an identity view, with no depth test. RT64's stereo shifts a HUD rectangle by HUD Depth and puts it on the
   screen's plane, but gives a world point the parallax of its depth, so the ring and the dots have the world's. Mario's own camera
   while aiming sits at the barrel looking along it, which is the direction of the launch, not the landing.
+- **Save States** (`src/game/save_states.cpp`, `src/game/notices.cpp`; their headers say how). The state is
+  N64ModernRuntime's, from `runtime-patches/N64ModernRuntime-0002-save-states.patch` (upstream has no save states; this
+  is Conker's Bad Fur Day: Recompiled's module without its netplay, with the ROM read as it is, SM64's code being
+  stored raw; the page keeps upstream's timers) (`librecomp/save_states.hpp`, `ultramodern/save_states.hpp`): the
+  game's threads are host threads whose place in the game's code sits on their native stacks, which can't be written to
+  a file, so a state is taken and loaded only at a safe point, when every thread but the running one waits at a known
+  place and nothing is on its way to the game (`ultramodern::save_states::set_safe_point_callback`, asked for with
+  `set_safe_points_wanted` only while a key is pending). It holds the game's 8 MB and the 8 MB above it where the patches
+  keep their data (`runtime-patches/N64ModernRuntime-0003-save-states-patch-memory.patch`, layout 5), each thread's
+  registers, the clock, the timers and the VI. It does not hold the mods' memory, the host's own state (what the
+  natives remember), the renderer's state or the sound queued for the speakers. The file is "SM64STAT", the version, the program's version, the time, an empty host
+  block and the runtime's state, written on a thread of its own to a temporary file and renamed, so a slot is never left
+  half written. Not run when it was written: the first test is a save and a load a few seconds apart in a course.
+  The actions are the Controls tab's Hotkeys section (`runtime-patches/RecompFrontend-0004-save-state-hotkeys.patch`: three
+  more `GameInput`s, listed apart from the N64's). The keyboard defaults are F5 (save), F7 (load) and F6 (next slot); on a
+  controller the two binding slots of an action are one two-button combo (both triggers save, both bumpers load, the left
+  stick's click with the D-pad right picks the next slot; Back isn't used, it opens the menu), and one slot alone is a
+  single button. A combo is judged when its second button goes down: at the same time (within 150 ms of the first), or
+  with the first already held 150 ms (the Save State Combo, Load State Combo and Next Slot Combo options). It reads the
+  bindings with `recompinput::get_input_digital` for controller 0, each frame in `update_gfx`, and not while a menu is open.
 - **Draw Distance** (`patches/draw_distance.c`, its header says how). The game hides an object while Mario is further
   from it than its `oDrawingDistance` (4000 for most): at the end of `cur_obj_update`, or in
   `load_object_collision_model` for one with collision, as Bob-omb Battlefield's Chain Chomp gate. Hidden, it still

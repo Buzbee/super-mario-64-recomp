@@ -14,6 +14,8 @@
 #include "sm64.h"
 #include "stereo.hpp"
 #include "monitor.hpp"
+#include "save_states.hpp"
+#include "notices.hpp"
 
 namespace {
     enum class InputLag {
@@ -83,6 +85,47 @@ namespace {
         {CannonReticle::Original, "Original", "Original"},
     };
     const std::string cannon_reticle_option = "cannon_reticle";
+
+    enum class SaveStates {
+        On,
+        Original,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> save_states_options = {
+        {SaveStates::On, "On", "On"},
+        {SaveStates::Original, "Original", "Original"},
+    };
+    const std::string save_states_option = "save_states";
+
+    enum class SaveStateNotifications {
+        On,
+        Off,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> save_state_notifications_options = {
+        {SaveStateNotifications::On, "On", "On"},
+        {SaveStateNotifications::Off, "Off", "Off"},
+    };
+    const std::string save_state_notifications_option = "save_state_notifications";
+
+    enum class SaveStateCombo {
+        Together,
+        HoldFirst
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> save_state_combo_options = {
+        {SaveStateCombo::Together, "Together", "Together"},
+        {SaveStateCombo::HoldFirst, "Hold First", "Hold First"},
+    };
+    struct SaveStateComboOption {
+        const char* key;
+        const char* name;
+        int action;
+    };
+    const SaveStateComboOption save_state_combo_option_list[] = {
+        { "save_state_combo", "Save State Combo", 0 },
+        { "load_state_combo", "Load State Combo", 1 },
+        { "next_slot_combo", "Next Slot Combo", 2 },
+    };
 
     // Read on the game thread every frame (src/game/recomp_api.cpp).
     std::atomic<bool> reduced_input_lag_setting{ true };
@@ -199,6 +242,58 @@ void sm64::init_config() {
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
             cannon_reticle_setting = static_cast<CannonReticle>(std::get<uint32_t>(cur_value)) == CannonReticle::Landing;
         });
+
+#ifndef __EMSCRIPTEN__
+    sm64::save_states::init();
+    graphics.add_enum_option(
+        save_states_option,
+        "Save States",
+        "Save states, as in an emulator, to try a risky jump again. They are bound in the Controls tab's Hotkeys section: "
+        "by default <b>F5</b> saves the game to the current slot, <b>F7</b> loads it back and <b>F6</b> picks the next "
+        "slot (1 to 9), and on a gamepad both triggers save, both bumpers load, and the left stick's click with the "
+        "D-pad right picks the next slot. Binding both controller slots of an action makes a two-button combo. A state is "
+        "a file in the savestates folder beside the settings. It holds the game's memory, its threads and its clock, not "
+        "the game's own save file, and what the patches remember from the last frame is not in it, so the first frame "
+        "after a load can be off."
+        "<br/>"
+        "<b>On:</b> the hotkeys work. <b>Original:</b> nothing, as in the game.",
+        save_states_options,
+        SaveStates::Original
+    );
+    graphics.add_option_change_callback(save_states_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
+            sm64::save_states::set_enabled(static_cast<SaveStates>(std::get<uint32_t>(cur_value)) == SaveStates::On);
+        });
+    graphics.add_enum_option(
+        save_state_notifications_option,
+        "Save State Notifications",
+        "Shows a line in the top left corner when a save state is saved or loaded and when another slot is picked. "
+        "With <b>Off</b> they aren't shown; a line saying one couldn't be saved or loaded still is.",
+        save_state_notifications_options,
+        SaveStateNotifications::On
+    );
+    graphics.add_option_change_callback(save_state_notifications_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
+            sm64::notices::set_enabled(static_cast<SaveStateNotifications>(std::get<uint32_t>(cur_value)) == SaveStateNotifications::On);
+        });
+    for (const SaveStateComboOption& combo : save_state_combo_option_list) {
+        graphics.add_enum_option(
+            combo.key,
+            combo.name,
+            "How the controller combo is pressed, when both controller slots of the action are bound in the Controls tab. "
+            "<br/>"
+            "<b>Together:</b> both buttons go down at the same time. <b>Hold First:</b> hold the first button, then press "
+            "the second. One button alone just presses it.",
+            save_state_combo_options,
+            SaveStateCombo::Together
+        );
+        const int action = combo.action;
+        graphics.add_option_change_callback(combo.key,
+            [action](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
+                sm64::save_states::set_combo_style(action, static_cast<int>(std::get<uint32_t>(cur_value)));
+            });
+    }
+#endif
 
     sm64::init_hires_font();
     graphics.add_enum_option(

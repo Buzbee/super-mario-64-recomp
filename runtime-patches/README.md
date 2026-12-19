@@ -6,11 +6,18 @@ that submodule's highest, with a line here.
 
 ```
 N64ModernRuntime-0001  HUD Placement's 16:10 choice: the setting's value (the game's own code is src/game/recomp_api.cpp)
+N64ModernRuntime-0002  save states, from Conker's Bad Fur Day: Recompiled's runtime patch (ultramodern/save_states.hpp and
+                       librecomp/save_states.hpp tell how): the safe points, each thread's place and registers, the clock
+                       and timers (a timer list the state can put back, and the timeline's clock). The page keeps upstream's
+                       timers (timer.cpp has both) and has no save states. Save States (src/game/save_states.cpp) uses it
+N64ModernRuntime-0003  save states also hold the 8 MB above the game's, where the patches keep their data
 RecompFrontend-0001    built-in texture packs: packs the game makes itself (Hi-res Font, src/game/hires_font.cpp),
                        loaded below every pack the player enables
 RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the menu is shown in both halves of a split
                        screen, and its mouse follows (src/game/stereo.cpp)
 RecompFrontend-0003    HUD Placement's 16:10 choice in the list, and RT64's HUD aspect for it
+RecompFrontend-0004    a Hotkeys section on the Controls tab: Save State, Load State and Next Save State Slot, rebindable, with
+                       the two controller slots of an action as a two-button combo (src/game/save_states.cpp reads them)
 rt64-0001              stereoscopic 3D: a second pass per frame for the other eye, the per-eye projections, and the
                        compose, depth sampling (Auto Convergence) and Leia SR paths
 rt64-0002              stereoscopic 3D: a frame with no interpolation target draws the right eye into the last color image
