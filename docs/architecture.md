@@ -164,9 +164,10 @@ finding that explains the game's code goes here or beside that code.
   game's threads are host threads whose place in the game's code sits on their native stacks, which can't be written to
   a file, so a state is taken and loaded only at a safe point, when every thread but the running one waits at a known
   place and nothing is on its way to the game (`ultramodern::save_states::set_safe_point_callback`, asked for with
-  `set_safe_points_wanted` only while a key is pending). It holds the game's 8 MB, each thread's registers, the clock,
-  the timers and the VI. It does not hold the memory past the 8 MB (the patches' own), the renderer's state or the
-  sound queued for the speakers. The file is "SM64STAT", the version, the program's version, the time, an empty host
+  `set_safe_points_wanted` only while a key is pending). It holds the game's 8 MB and the 8 MB above it where the patches
+  keep their data (`runtime-patches/N64ModernRuntime-0003-save-states-patch-memory.patch`, layout 5), each thread's
+  registers, the clock, the timers and the VI. It does not hold the mods' memory, the host's own state (what the
+  natives remember), the renderer's state or the sound queued for the speakers. The file is "SM64STAT", the version, the program's version, the time, an empty host
   block and the runtime's state, written on a thread of its own to a temporary file and renamed, so a slot is never left
   half written. Not run when it was written: the first test is a save and a load a few seconds apart in a course.
 - **Draw Distance** (`patches/draw_distance.c`, its header says how). The game hides an object while Mario is further

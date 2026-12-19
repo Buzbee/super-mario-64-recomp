@@ -10,6 +10,7 @@ N64ModernRuntime-0002  save states, from Conker's Bad Fur Day: Recompiled's runt
                        librecomp/save_states.hpp tell how): the safe points, each thread's place and registers, the clock
                        and timers (a timer list the state can put back, and the timeline's clock). The page keeps upstream's
                        timers (timer.cpp has both) and has no save states. Save States (src/game/save_states.cpp) uses it
+N64ModernRuntime-0003  save states also hold the 8 MB above the game's, where the patches keep their data
 RecompFrontend-0001    built-in texture packs: packs the game makes itself (Hi-res Font, src/game/hires_font.cpp),
                        loaded below every pack the player enables
 RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the menu is shown in both halves of a split

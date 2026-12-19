@@ -1,0 +1,98 @@
+diff --git a/N64Recomp b/N64Recomp
+--- a/N64Recomp
++++ b/N64Recomp
+@@ -1 +1 @@
+-Subproject commit 81213c1831fab2521a6a5459c67b63437d67e253
++Subproject commit 81213c1831fab2521a6a5459c67b63437d67e253-dirty
+diff --git a/librecomp/include/librecomp/save_states.hpp b/librecomp/include/librecomp/save_states.hpp
+index d5483be..b562de9 100644
+--- a/librecomp/include/librecomp/save_states.hpp
++++ b/librecomp/include/librecomp/save_states.hpp
+@@ -19,6 +19,11 @@ namespace save_states {
+ // The game's memory in a state: the N64's 8MB.
+ constexpr uint32_t game_memory_size = 8 * 1024 * 1024;
+ 
++// The memory above it where the game's patches keep their data (addresses.hpp: the cart handle, then the patches' code
++// data), up to where the mods' memory starts: 8MB.
++constexpr uint32_t patch_memory_start = 0x80800000u;
++constexpr uint32_t patch_memory_size = 8 * 1024 * 1024;
++
+ // Takes a state. False, with why, if it can't be taken now (try again at a later idle moment).
+ bool capture(uint8_t* rdram, std::vector<uint8_t>& out, std::string& error);
+ 
+diff --git a/librecomp/src/save_states.cpp b/librecomp/src/save_states.cpp
+index caabda2..a2acdb0 100644
+--- a/librecomp/src/save_states.cpp
++++ b/librecomp/src/save_states.cpp
+@@ -14,6 +14,8 @@
+ //     (4KB: an audio task's microcode keeps some of its state there for the next); both from layout 4,
+ //     which reads layout 3's states too
+ //   the game's memory: its size (u32), then the memory as the program holds it
++//   from layout 5, the memory just above it where the game's patches keep their data (patch_memory_start, 8MB):
++//     its size (u32), then the memory
+ 
+ #include <algorithm>
+ #include <cinttypes>
+@@ -31,7 +33,7 @@
+ 
+ namespace {
+     constexpr char magic[4] = { 'R', 'C', 'S', 'T' };
+-    constexpr uint32_t layout_version = 4;
++    constexpr uint32_t layout_version = 5;
+     // The oldest layout this one reads (3 has no timeline or RSP memory).
+     constexpr uint32_t oldest_layout_version = 3;
+     // librecomp/rsp.hpp's dmem.
+@@ -137,6 +139,8 @@ namespace {
+         const uint8_t* rsp_dmem = nullptr;
+         const uint8_t* memory = nullptr;
+         uint32_t memory_size = 0;
++        const uint8_t* patch_memory = nullptr;
++        uint32_t patch_memory_size = 0;
+     };
+ 
+     bool parse(std::span<const uint8_t> data, ParsedState& out, std::string& error) {
+@@ -184,6 +188,14 @@ namespace {
+             error = "it's cut short or damaged";
+             return false;
+         }
++        if (version >= 5) {
++            out.patch_memory_size = in.get<uint32_t>();
++            out.patch_memory = in.get_bytes(out.patch_memory_size);
++            if (!in.ok || out.patch_memory_size != recomp::save_states::patch_memory_size) {
++                error = "it's cut short or damaged";
++                return false;
++            }
++        }
+         return true;
+     }
+ 
+@@ -305,7 +317,7 @@ bool recomp::save_states::capture(uint8_t* rdram, std::vector<uint8_t>& out, std
+     }
+ 
+     out.clear();
+-    out.reserve(game_memory_size + 4096);
++    out.reserve(game_memory_size + patch_memory_size + 4096);
+     Writer w{ out };
+     w.put_bytes(magic, sizeof(magic));
+     w.put(layout_version);
+@@ -351,6 +363,10 @@ bool recomp::save_states::capture(uint8_t* rdram, std::vector<uint8_t>& out, std
+     w.put(game_memory_size);
+     const size_t memory_at = out.size();
+     w.put_bytes(rdram, game_memory_size);
++    // The patches' data (their globals, what they track of the game's objects) is in the memory above the game's: a
++    // state that took the game's memory without it would load a game whose patches remember another moment.
++    w.put(patch_memory_size);
++    w.put_bytes(rdram + (patch_memory_start - 0x80000000u), patch_memory_size);
+     // Each thread's OSThread holds its native context (this run's address, of no use elsewhere, which a state sent to
+     // another machine shouldn't tell): blank in the state, and put back on a load (restore_thread_link).
+     for (const ThreadInfo& thread : threads) {
+@@ -412,6 +428,9 @@ recomp::save_states::LoadResult recomp::save_states::restore(uint8_t* rdram, std
+ 
+     // The game's memory, then what in it points at the program: each OSThread's native context.
+     std::memcpy(rdram, state.memory, state.memory_size);
++    if (state.patch_memory != nullptr) {
++        std::memcpy(rdram + (patch_memory_start - 0x80000000u), state.patch_memory, state.patch_memory_size);
++    }
+     for (const SavedThread& saved : state.threads) {
+         restore_thread_link(rdram, saved.thread);
+     }
