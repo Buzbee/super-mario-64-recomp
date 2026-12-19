@@ -1,0 +1,123 @@
+diff --git a/recompinput/include/recompinput/input_types.h b/recompinput/include/recompinput/input_types.h
+index f5ed6c0..5b4e496 100644
+--- a/recompinput/include/recompinput/input_types.h
++++ b/recompinput/include/recompinput/input_types.h
+@@ -37,10 +37,18 @@ namespace recompinput {
+         DEFINE_INPUT(TAB_LEFT_MENU, 0, "Tab Left (Menu)") \
+         DEFINE_INPUT(TAB_RIGHT_MENU, 0, "Tab Right (Menu)")
+ 
++    // The game's own actions beyond the N64's (save states), bound in the Controls tab's Hotkeys section like the
++    // rest. The host reads them (recompinput::profiles bindings).
++    #define DEFINE_HOTKEY_INPUTS() \
++        DEFINE_INPUT(SAVE_STATE, 0, "Save State") \
++        DEFINE_INPUT(LOAD_STATE, 0, "Load State") \
++        DEFINE_INPUT(NEXT_STATE_SLOT, 0, "Next Save State Slot")
++
+     #define DEFINE_ALL_INPUTS() \
+         DEFINE_N64_AXIS_INPUTS() \
+         DEFINE_N64_BUTTON_INPUTS() \
+-        DEFINE_RECOMP_UI_INPUTS()
++        DEFINE_RECOMP_UI_INPUTS() \
++        DEFINE_HOTKEY_INPUTS()
+ 
+     #define DEFINE_INPUT(name, value, readable) name,
+     // - Enum containing every recomp input.
+@@ -127,6 +135,7 @@ namespace recompinput {
+ 
+     bool get_game_input_clearable(GameInput input);
+     bool get_game_input_is_menu(GameInput input);
++    bool get_game_input_is_hotkey(GameInput input);
+ 
+     const std::string& get_game_input_enum_name(GameInput input);
+ }
+diff --git a/recompinput/src/input_mapping.cpp b/recompinput/src/input_mapping.cpp
+index 6c47124..96fa235 100644
+--- a/recompinput/src/input_mapping.cpp
++++ b/recompinput/src/input_mapping.cpp
+@@ -31,7 +31,11 @@ namespace recompinput {
+         { GameInput::BACK_MENU,      { InputField::keyboard(SDL_SCANCODE_F15) } },
+         { GameInput::APPLY_MENU,     { InputField::keyboard(SDL_SCANCODE_F) } },
+         { GameInput::TAB_LEFT_MENU,  { InputField::keyboard(SDL_SCANCODE_F16) } },
+-        { GameInput::TAB_RIGHT_MENU, { InputField::keyboard(SDL_SCANCODE_F17) } }
++        { GameInput::TAB_RIGHT_MENU, { InputField::keyboard(SDL_SCANCODE_F17) } },
++
++        { GameInput::SAVE_STATE,      { InputField::keyboard(SDL_SCANCODE_F5) } },
++        { GameInput::LOAD_STATE,      { InputField::keyboard(SDL_SCANCODE_F7) } },
++        { GameInput::NEXT_STATE_SLOT, { InputField::keyboard(SDL_SCANCODE_F6) } }
+     };
+ 
+     default_game_input_device_mapping default_n64_mappings_controller = {
+@@ -60,6 +64,12 @@ namespace recompinput {
+         { GameInput::APPLY_MENU,     { InputField::controller_digital(SDL_CONTROLLER_BUTTON_NORTH), InputField::controller_digital(SDL_CONTROLLER_BUTTON_START) } },
+         { GameInput::TAB_LEFT_MENU,  { InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) } },
+         { GameInput::TAB_RIGHT_MENU, { InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) } },
++
++        // The save state actions' defaults are combos of both slots: both triggers save, both bumpers load, and the
++        // left stick's click with the D-pad right picks the next slot.
++        { GameInput::SAVE_STATE,      { InputField::controller_analog(SDL_CONTROLLER_AXIS_TRIGGERLEFT, true), InputField::controller_analog(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true) } },
++        { GameInput::LOAD_STATE,      { InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), InputField::controller_digital(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) } },
++        { GameInput::NEXT_STATE_SLOT, { InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSTICK), InputField::controller_digital(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) } },
+     };
+ 
+     // Flag to prevent the base game from changing default mappings after they have been used.
+diff --git a/recompinput/src/input_types.cpp b/recompinput/src/input_types.cpp
+index c6786e6..b5fd165 100644
+--- a/recompinput/src/input_types.cpp
++++ b/recompinput/src/input_types.cpp
+@@ -23,6 +23,9 @@ constexpr std::array<std::string, num_game_inputs> get_default_game_input_descri
+     descriptions[static_cast<size_t>(GameInput::APPLY_MENU)] = "In the recomp interface, if changes are made to a configuration that requires applying your settings, this will apply the current changes.";
+     descriptions[static_cast<size_t>(GameInput::TAB_LEFT_MENU)] = "In the recomp interface, switches the active tab to the one on the left of the current tab.";
+     descriptions[static_cast<size_t>(GameInput::TAB_RIGHT_MENU)] = "In the recomp interface, switches the active tab to the one on the right of the current tab.";
++    descriptions[static_cast<size_t>(GameInput::SAVE_STATE)] = "Saves the game exactly as it is to the current save state slot. Bind both controller slots to make a two-button combo (its style is set in the Graphics tab); the Save States option must be on.";
++    descriptions[static_cast<size_t>(GameInput::LOAD_STATE)] = "Loads the game back from the current save state slot. Bind both controller slots to make a two-button combo (its style is set in the Graphics tab); the Save States option must be on.";
++    descriptions[static_cast<size_t>(GameInput::NEXT_STATE_SLOT)] = "Picks the next of the nine save state slots. Bind both controller slots to make a two-button combo (its style is set in the Graphics tab); the Save States option must be on.";
+ #undef DEFINE_INPUT
+     return descriptions;
+ }
+@@ -81,6 +84,18 @@ bool get_game_input_is_menu(GameInput input) {
+ #undef DEFINE_INPUT
+ }
+ 
++bool get_game_input_is_hotkey(GameInput input) {
++#define DEFINE_INPUT(name, value, readable) case GameInput::name: return true;
++
++    switch (input) {
++        DEFINE_HOTKEY_INPUTS()
++    default:
++        return false;
++    }
++
++#undef DEFINE_INPUT
++}
++
+ const std::string& get_game_input_enum_name(GameInput input) {
+     return game_input_enum_names.at(static_cast<size_t>(input));
+ }
+diff --git a/recompui/src/config/ui_config_page_controls.cpp b/recompui/src/config/ui_config_page_controls.cpp
+index 7de1276..905b938 100644
+--- a/recompui/src/config/ui_config_page_controls.cpp
++++ b/recompui/src/config/ui_config_page_controls.cpp
+@@ -201,6 +201,7 @@ void ConfigPageControls::create_game_input_contexts() {
+     game_input_sections.n64.contexts.clear();
+     game_input_sections.menu.contexts.clear();
+     game_input_sections.other.clear();
++    GameInputSection hotkeys("Hotkeys");
+ 
+     for (int i = 0; i < static_cast<int>(recompinput::GameInput::COUNT); i++) {
+         recompinput::GameInput input = static_cast<recompinput::GameInput>(i);
+@@ -217,10 +218,15 @@ void ConfigPageControls::create_game_input_contexts() {
+ 
+         if (recompinput::get_game_input_is_menu(input)) {
+             game_input_sections.menu.contexts.push_back(input_ctx);
++        } else if (recompinput::get_game_input_is_hotkey(input)) {
++            hotkeys.contexts.push_back(input_ctx);
+         } else {
+             game_input_sections.n64.contexts.push_back(input_ctx);
+         }
+     }
++    if (!hotkeys.contexts.empty()) {
++        game_input_sections.other.push_back(std::move(hotkeys));
++    }
+ 
+     // TODO: fetch other (e.g. mod) inputs to game_input_sections.other
+ }

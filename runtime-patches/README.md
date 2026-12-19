@@ -16,6 +16,8 @@ RecompFrontend-0001    built-in texture packs: packs the game makes itself (Hi-r
 RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the menu is shown in both halves of a split
                        screen, and its mouse follows (src/game/stereo.cpp)
 RecompFrontend-0003    HUD Placement's 16:10 choice in the list, and RT64's HUD aspect for it
+RecompFrontend-0004    a Hotkeys section on the Controls tab: Save State, Load State and Next Save State Slot, rebindable, with
+                       the two controller slots of an action as a two-button combo (src/game/save_states.cpp reads them)
 rt64-0001              stereoscopic 3D: a second pass per frame for the other eye, the per-eye projections, and the
                        compose, depth sampling (Auto Convergence) and Leia SR paths
 rt64-0002              stereoscopic 3D: a frame with no interpolation target draws the right eye into the last color image

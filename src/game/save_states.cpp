@@ -1,7 +1,10 @@
-// Save states: F5 saves the game as it is right now to the current slot, F7 loads it back, F6 picks the next
-// slot (1 to 9). On a gamepad, both triggers save, both bumpers load, and Back with the D-pad right picks the
-// next slot. A state is a file in the savestates folder beside the settings. The Graphics tab's Save States
-// turns the keys on (Original: nothing, as in the game). As in Conker's Bad Fur Day: Recompiled's.
+// Save states: Save State, Load State and Next Save State Slot, bound in the Controls tab's Hotkeys section (F5, F7 and
+// F6 on the keyboard by default). On a controller, the two binding slots of an action make a two-button combo (by
+// default both triggers save, both bumpers load, and the left stick's click with the D-pad right picks the next slot);
+// one slot alone is a single button. A combo is set to be pressed at the same time, or to be pressed by holding the
+// first button and then pressing the second (Graphics: the three combo options). A state is a file in the savestates
+// folder beside the settings. The Graphics tab's Save States turns it on (Original: nothing, as in the game). As in
+// Conker's Bad Fur Day: Recompiled's.
 //
 // How a recompiled game can be saved at all is told in the runtime (ultramodern/save_states.hpp): a
 // state is taken at a safe point, when every game thread but the running one waits (and the running
@@ -51,6 +54,9 @@
 #include "ultramodern/save_states.hpp"
 
 #include "notices.hpp"
+
+#include "recompinput/input_state.h"
+#include "recompinput/profiles.h"
 
 namespace {
     using clock = std::chrono::steady_clock;
@@ -349,57 +355,131 @@ void sm64::save_states::next_slot() {
     notify_done("Save state slot " + std::to_string(current_slot.load()), true);
 }
 
+namespace {
+    // How a controller combo (both binding slots of an action) is pressed: at the same time, or the first button
+    // held and then the second pressed. Set in Graphics, one for each action.
+    enum class ComboStyle { Together, HoldFirst };
+    enum ActionIndex { action_save, action_load, action_slot, action_count };
+    std::atomic<int> combo_styles[action_count] = {};
+
+    // How long apart two buttons can go down and still be at the same time, and how long the first is held before
+    // the second goes down in the other style (ms).
+    constexpr int64_t combo_window_ms = 150;
+
+    struct ActionState {
+        recompinput::GameInput input;
+        bool key_was_down = false;
+        bool single_was_down[2] = {};
+        bool down[2] = {};
+        int64_t down_at[2] = {};
+        bool both_was_down = false;
+    };
+
+    bool is_controller_field(const recompinput::InputField& field) {
+        return field.input_type == recompinput::InputType::ControllerDigital ||
+            field.input_type == recompinput::InputType::ControllerAnalog;
+    }
+
+    // Whether the action fires this frame: a key of its keyboard bindings going down, or its controller binding
+    // going down (a single button), or its combo (both slots) completed in the style set.
+    bool action_fires(ActionState& state, ComboStyle style, int64_t now_ms) {
+        bool fire = false;
+
+        const int keyboard_profile = recompinput::profiles::get_sp_keyboard_profile_index();
+        bool key_down = false;
+        if (keyboard_profile >= 0) {
+            for (size_t i = 0; i < recompinput::num_bindings_per_input; i++) {
+                const recompinput::InputField& field = recompinput::profiles::get_input_binding(keyboard_profile, state.input, i);
+                if (field.input_type == recompinput::InputType::Keyboard && recompinput::get_input_digital(0, field)) {
+                    key_down = true;
+                }
+            }
+        }
+        if (key_down && !state.key_was_down) {
+            fire = true;
+        }
+        state.key_was_down = key_down;
+
+        const int controller_profile = recompinput::profiles::get_sp_controller_profile_index();
+        recompinput::InputField fields[2];
+        bool bound[2] = {};
+        if (controller_profile >= 0) {
+            for (size_t i = 0; i < 2; i++) {
+                fields[i] = recompinput::profiles::get_input_binding(controller_profile, state.input, i);
+                bound[i] = is_controller_field(fields[i]);
+            }
+        }
+        bool pressed[2] = {};
+        for (size_t i = 0; i < 2; i++) {
+            pressed[i] = bound[i] && recompinput::get_input_digital(0, fields[i]);
+        }
+
+        if (bound[0] && bound[1]) {
+            // A combo. It's judged when both are down at last: the later button's press.
+            for (size_t i = 0; i < 2; i++) {
+                if (pressed[i] && !state.down[i]) {
+                    state.down_at[i] = now_ms;
+                }
+                state.down[i] = pressed[i];
+            }
+            const bool both = pressed[0] && pressed[1];
+            if (both && !state.both_was_down) {
+                const int64_t gap = state.down_at[1] - state.down_at[0];
+                const bool ok = (style == ComboStyle::Together) ? (gap <= combo_window_ms && gap >= -combo_window_ms) : (gap >= combo_window_ms);
+                if (ok) {
+                    fire = true;
+                }
+            }
+            state.both_was_down = both;
+            state.single_was_down[0] = state.single_was_down[1] = false;
+        }
+        else {
+            // One button, or none: either slot's press is the action.
+            for (size_t i = 0; i < 2; i++) {
+                if (pressed[i] && !state.single_was_down[i]) {
+                    fire = true;
+                }
+                state.single_was_down[i] = pressed[i];
+                state.down[i] = false;
+            }
+            state.both_was_down = false;
+        }
+        return fire;
+    }
+}
+
+void sm64::save_states::set_combo_style(int action, int style) {
+    if (action >= 0 && action < action_count) {
+        combo_styles[action] = style;
+    }
+}
+
 void sm64::save_states::poll() {
     if (!enabled.load()) {
         return;
     }
 
-    // The keys, and the gamepad's chords: both triggers save, both bumpers load, Back and the D-pad right picks the
-    // next slot.
-    const Uint8* keys = SDL_GetKeyboardState(nullptr);
-    bool save_down = (keys != nullptr) && (keys[SDL_SCANCODE_F5] != 0);
-    bool slot_down = (keys != nullptr) && (keys[SDL_SCANCODE_F6] != 0);
-    bool load_down = (keys != nullptr) && (keys[SDL_SCANCODE_F7] != 0);
-
-    constexpr Sint16 trigger_down = 16000;
-    const int joysticks = SDL_NumJoysticks();
-    for (int i = 0; i < joysticks; i++) {
-        if (!SDL_IsGameController(i)) {
-            continue;
-        }
-        SDL_GameController* controller = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
-        if (controller == nullptr) {
-            continue;
-        }
-        if (SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > trigger_down &&
-            SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > trigger_down) {
-            save_down = true;
-        }
-        if (SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) &&
-            SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) {
-            load_down = true;
-        }
-        if (SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_BACK) &&
-            SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) {
-            slot_down = true;
-        }
+    static ActionState actions[action_count] = {
+        { recompinput::GameInput::SAVE_STATE },
+        { recompinput::GameInput::LOAD_STATE },
+        { recompinput::GameInput::NEXT_STATE_SLOT },
+    };
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now().time_since_epoch()).count();
+    const bool active = ultramodern::is_game_started() && !recompinput::game_input_disabled();
+    bool fires[action_count];
+    for (int i = 0; i < action_count; i++) {
+        // Judged every frame, so a button held while a menu is open doesn't act when it closes.
+        fires[i] = action_fires(actions[i], static_cast<ComboStyle>(combo_styles[i].load()), now_ms) && active;
     }
-
-    static bool prev_save = false;
-    static bool prev_slot = false;
-    static bool prev_load = false;
-    if (save_down && !prev_save) {
+    if (fires[action_save]) {
         ask_to_save();
     }
-    if (slot_down && !prev_slot) {
+    if (fires[action_slot]) {
         next_slot();
     }
-    if (load_down && !prev_load) {
+    if (fires[action_load]) {
         ask_to_load();
     }
-    prev_save = save_down;
-    prev_slot = slot_down;
-    prev_load = load_down;
 }
 
 void sm64::save_states::wait_for_writes() {
