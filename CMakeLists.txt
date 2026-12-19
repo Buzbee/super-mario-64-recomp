@@ -258,7 +258,8 @@ target_sources(SuperMario64Recompiled PRIVATE
     ${CMAKE_SOURCE_DIR}/src/game/recomp_api.cpp
     ${CMAKE_SOURCE_DIR}/src/game/hires_font.cpp
     ${CMAKE_SOURCE_DIR}/src/game/stereo.cpp
-    ${CMAKE_SOURCE_DIR}/src/game/quick_state.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/save_states.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/notices.cpp
     ${CMAKE_SOURCE_DIR}/src/game/monitor.cpp
     ${CMAKE_SOURCE_DIR}/lib/xbrz/xbrz.cpp
 )

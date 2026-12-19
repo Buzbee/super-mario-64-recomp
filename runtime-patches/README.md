@@ -9,7 +9,7 @@ N64ModernRuntime-0001  HUD Placement's 16:10 choice: the setting's value (the ga
 N64ModernRuntime-0002  save states, from Conker's Bad Fur Day: Recompiled's runtime patch (ultramodern/save_states.hpp and
                        librecomp/save_states.hpp tell how): the safe points, each thread's place and registers, the clock
                        and timers (a timer list the state can put back, and the timeline's clock). The page keeps upstream's
-                       timers (timer.cpp has both) and has no save states. Quick Save (src/game/quick_state.cpp) uses it
+                       timers (timer.cpp has both) and has no save states. Save States (src/game/save_states.cpp) uses it
 RecompFrontend-0001    built-in texture packs: packs the game makes itself (Hi-res Font, src/game/hires_font.cpp),
                        loaded below every pack the player enables
 RecompFrontend-0002    stereoscopic 3D: the settings reach the renderer, the menu is shown in both halves of a split

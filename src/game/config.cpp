@@ -14,7 +14,8 @@
 #include "sm64.h"
 #include "stereo.hpp"
 #include "monitor.hpp"
-#include "quick_state.hpp"
+#include "save_states.hpp"
+#include "notices.hpp"
 
 namespace {
     enum class InputLag {
@@ -85,16 +86,27 @@ namespace {
     };
     const std::string cannon_reticle_option = "cannon_reticle";
 
-    enum class QuickSave {
+    enum class SaveStates {
         On,
         Original,
         OptionCount
     };
-    const std::vector<recomp::config::ConfigOptionEnumOption> quick_save_options = {
-        {QuickSave::On, "On", "On"},
-        {QuickSave::Original, "Original", "Original"},
+    const std::vector<recomp::config::ConfigOptionEnumOption> save_states_options = {
+        {SaveStates::On, "On", "On"},
+        {SaveStates::Original, "Original", "Original"},
     };
-    const std::string quick_save_option = "quick_save";
+    const std::string save_states_option = "save_states";
+
+    enum class SaveStateNotifications {
+        On,
+        Off,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> save_state_notifications_options = {
+        {SaveStateNotifications::On, "On", "On"},
+        {SaveStateNotifications::Off, "Off", "Off"},
+    };
+    const std::string save_state_notifications_option = "save_state_notifications";
 
     // Read on the game thread every frame (src/game/recomp_api.cpp).
     std::atomic<bool> reduced_input_lag_setting{ true };
@@ -213,22 +225,35 @@ void sm64::init_config() {
         });
 
 #ifndef __EMSCRIPTEN__
+    sm64::save_states::init();
     graphics.add_enum_option(
-        quick_save_option,
-        "Quick Save",
-        "One save state kept in memory, to try a risky jump again: <b>F5</b> saves it and <b>F9</b> loads it (on a "
-        "gamepad, hold Back and press the D-pad down to save or up to load). The result shows in the window's title for "
-        "a moment. It holds the game as it was at the safe moment after the key: the game's memory, its threads and "
-        "its clock, not the game's own save file. It is lost when the game closes, and what the patches remember from "
-        "the last frame is not in it, so the first frame after a load can be off."
+        save_states_option,
+        "Save States",
+        "Save states, as in an emulator, to try a risky jump again: <b>F5</b> saves the game to the current slot, "
+        "<b>F7</b> loads it back and <b>F6</b> picks the next slot (1 to 9). On a gamepad, both triggers save, both bumpers "
+        "load, and Back with the D-pad right picks the next slot. A state is a file in the savestates folder beside the "
+        "settings. It holds the game's memory, its threads and its clock, not the game's own save file, and what the "
+        "patches remember from the last frame is not in it, so the first frame after a load can be off."
         "<br/>"
         "<b>On:</b> the keys work. <b>Original:</b> nothing, as in the game.",
-        quick_save_options,
-        QuickSave::Original
+        save_states_options,
+        SaveStates::Original
     );
-    graphics.add_option_change_callback(quick_save_option,
+    graphics.add_option_change_callback(save_states_option,
         [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
-            sm64::quick_state::set_enabled(static_cast<QuickSave>(std::get<uint32_t>(cur_value)) == QuickSave::On);
+            sm64::save_states::set_enabled(static_cast<SaveStates>(std::get<uint32_t>(cur_value)) == SaveStates::On);
+        });
+    graphics.add_enum_option(
+        save_state_notifications_option,
+        "Save State Notifications",
+        "Shows a line in the top left corner when a save state is saved or loaded and when another slot is picked. "
+        "With <b>Off</b> they aren't shown; a line saying one couldn't be saved or loaded still is.",
+        save_state_notifications_options,
+        SaveStateNotifications::On
+    );
+    graphics.add_option_change_callback(save_state_notifications_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant, recomp::config::OptionChangeContext) {
+            sm64::notices::set_enabled(static_cast<SaveStateNotifications>(std::get<uint32_t>(cur_value)) == SaveStateNotifications::On);
         });
 #endif
 

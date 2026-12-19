@@ -47,7 +47,8 @@
 #include "sm64.h"
 #include "stereo.hpp"
 #include "monitor.hpp"
-#include "quick_state.hpp"
+#include "save_states.hpp"
+#include "notices.hpp"
 #include "librecomp/game.hpp"
 #include "librecomp/mods.hpp"
 #include "librecomp/helpers.hpp"
@@ -161,7 +162,8 @@ void update_gfx(void*) {
 #ifndef __EMSCRIPTEN__
     sm64::stereo::poll_hotkeys();
     sm64::monitor::poll(window);
-    sm64::quick_state::poll(window);
+    sm64::save_states::poll();
+    sm64::notices::update();
 #endif
 }
 
@@ -575,6 +577,10 @@ int main(int argc, char** argv) {
     cfg.error_handling_callbacks = error_handling_callbacks;
     cfg.threads_callbacks = { .get_game_thread_name = game_thread_name };
     recomp::start(cfg);
+
+#ifndef __EMSCRIPTEN__
+    sm64::save_states::wait_for_writes();
+#endif
 
 #ifndef __EMSCRIPTEN__
     NFD_Quit();

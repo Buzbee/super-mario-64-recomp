@@ -67,12 +67,15 @@ has an Original value that runs the game as it shipped.
   way. The flight is worked out with the game's own physics and floor, without looking at walls on the way, so it is an
   estimate. It adds nothing to the game: no object and no change to the camera or Mario. In stereoscopic 3D each dot
   and the ring lie in the world at their own depth.
-- **Quick Save**, off by default (Quick Save On turns it on): one save state kept in memory, to try a risky jump again.
-  F5 saves it and F9 loads it; on a gamepad, hold Back and press the D-pad down to save or up to load. The result shows
-  in the window's title for a moment. A state holds the game's memory, its threads and its clock, taken at the next safe
-  moment after the key (N64ModernRuntime's save states), not the game's own save file; it is lost when the game closes.
-  What the patches remember from the last frame is not in it, so the first frame after a load can be drawn off. It
-  changes nothing while the option is Original.
+- **Save States**, off by default (Save States On turns it on): save states as in an emulator, to try a risky jump
+  again. F5 saves the game to the current slot, F7 loads it back and F6 picks the next slot (1 to 9); on a gamepad,
+  both triggers save, both bumpers load, and Back with the D-pad right picks the next slot. A state is a file in the
+  savestates folder beside the settings, so it stays when the game is closed. It holds the game's memory, its threads
+  and its clock, taken at the next safe moment after the key (N64ModernRuntime's save states, as in Conker's Bad Fur
+  Day: Recompiled), not the game's own save file. What the patches remember from the last frame is not in it, so the
+  first frame after a load can be drawn off. A line in the top left corner says what was done; Save State
+  Notifications turns off the ones saying it worked (one saying it couldn't is still shown). It changes nothing while
+  the option is Original.
 - **Draw distance**: objects are drawn four times as far from Mario as the game draws them. The game hides most
   objects more than 4000 units from Mario, so across a course they appeared only as he came near: the bars in front of
   the star behind Chain Chomp's gate show from Bob-omb Battlefield's start, 10,000 units away. Only what is drawn
@@ -102,7 +105,7 @@ is closed. For the game exactly as it shipped, set every Original value:
 | Hi-res text | Hi-res Font | `graphics.json` `hires_font` | `"Original"` (the game's pixel art; `"On"`: smooth) | `"Original"` |
 | Anti-aliasing | MS Anti-Aliasing | `graphics.json` `msaa_option` | `"MSAA2X"` | `"None"` |
 | Model detail | Level of Detail | `graphics.json` `level_of_detail` | `"High"` (4× the distances; `"Highest"`: always the most detailed) | `"Original"` |
-| Quick save and load | Quick Save | `graphics.json` `quick_save` | `"Original"` (the keys do nothing; `"On"`: F5 saves, F9 loads) | `"Original"` |
+| Save states | Save States | `graphics.json` `save_states` | `"Original"` (the keys do nothing; `"On"`: F5 saves, F6 picks the slot, F7 loads) | `"Original"` |
 | Cannon landing mark | Cannon Reticle | `graphics.json` `cannon_reticle` | `"Original"` (nothing; `"Landing"`: the landing ring and the dotted flight) | `"Original"` |
 | Draw distance | Draw Distance | `graphics.json` `draw_distance` | `"High"` (4× the distances) | `"Original"` |
 | No frame copies to RAM | Copy Frames to RAM | `graphics.json` `copy_frames_to_ram` | `"Off"` (takes effect on the next start) | `"Original"` (every frame copied) |
