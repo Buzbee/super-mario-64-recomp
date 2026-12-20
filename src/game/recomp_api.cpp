@@ -99,6 +99,12 @@ extern "C" void recomp_get_stereo_cull_margin(uint8_t* rdram, recomp_context* ct
     _return(ctx, sm64::stereo::frustum_margin());
 }
 
+// recomp_set_stereo_menu_scene(): tells stereoscopic 3D whether a menu screen is up, which draws with Menu Depth
+// (patches/interpolation.c, select_gfx_pool, once a frame).
+extern "C" void recomp_set_stereo_menu_scene(uint8_t* rdram, recomp_context* ctx) {
+    sm64::stereo::set_menu_scene(_arg<0, s32>(rdram, ctx) != 0);
+}
+
 // recomp_get_draw_distance_scale(): how many times its own drawing distance an object is drawn out to, 1 for the
 // game's (patches/draw_distance.c).
 extern "C" void recomp_get_draw_distance_scale(uint8_t* rdram, recomp_context* ctx) {

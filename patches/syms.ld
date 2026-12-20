@@ -20,3 +20,4 @@ osMotorStart_recomp = 0x8F000038;
 osMotorStop_recomp = 0x8F00003C;
 recomp_get_stereo_cull_margin = 0x8F000040;
 recomp_get_cannon_reticle = 0x8F000044;
+recomp_set_stereo_menu_scene = 0x8F000048;

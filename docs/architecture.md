@@ -127,7 +127,9 @@ finding that explains the game's code goes here or beside that code.
   gives it a matrix group whose id has 0x53 in its top byte (`sky_id`, `patches/interpolation.c`), and RT64 gives that
   projection the shear alone, which puts it at infinity. Convergence is in game units, 100 for each point of the slider,
   because the world is about five times Banjo's. Object culling (`obj_is_in_view`) widens by `recomp_get_stereo_cull_margin`,
-  1 with stereo off. RT64 draws each eye at its own shape: half the window's with SbS (Full), at most 16:9 with the other
+  1 with stereo off. The title screen, the file select and the game over screen are the levels with no Mario object:
+  `select_gfx_pool` tells `recomp_set_stereo_menu_scene` every frame (`gMarioObject == NULL`), and `src/game/stereo.cpp` sends RT64
+  the separation times Menu Depth with Auto Convergence off while one is up. RT64 draws each eye at its own shape: half the window's with SbS (Full), at most 16:9 with the other
   modes. Widescreen has to ask for that shape, not the window's (`stereo::eye_aspect_ratio`, used by `window_aspect_ratio`),
   or HUD pieces anchored to a side land outside what the eye shows. The web page has neither the options nor the compose
   shader.

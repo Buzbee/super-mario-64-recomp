@@ -963,6 +963,10 @@ RECOMP_PATCH void select_gfx_pool(void) {
     gGfxPoolEnd = (u8 *) (buffer + EXT_GFX_POOL_SIZE);
     sGfxPoolBase = buffer;
     gEXEnable(gDisplayListHead++);
+
+    // The title screen, the file select and the game over screen have no Mario object, which every level has: they get
+    // Menu Depth's stereoscopic 3D instead of the world's (src/game/stereo.cpp).
+    recomp_set_stereo_menu_scene(gMarioObject == NULL);
 }
 
 // The game's, with the list's start and length taken from the pool above (render_init's first frame uses the game's).
