@@ -107,7 +107,9 @@ windows)
     if [ -e "$build/sm64_leia_sr.dll" ]; then cp "$build/sm64_leia_sr.dll" "$stage"/; fi
     cp -r assets "$stage"/
     # CMake's own zip, so packing needs nothing the build doesn't.
-    (cd out && cmake -E tar cf "$name-windows-x64.zip" --format=zip "$name-windows-x64")
+    # The files sit at the zip's root: Extract All makes the folder named after the zip, so a folder inside it would
+    # unpack as <name>/<name>/.
+    (cd "$stage" && cmake -E tar cf "../$name-windows-x64.zip" --format=zip -- *)
     echo "$commit" > "$stage.zip.commit"
     echo "$stage.zip ($(du -h "$stage.zip" | cut -f1))"
     ;;

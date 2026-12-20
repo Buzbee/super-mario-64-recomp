@@ -144,7 +144,9 @@ jobs:
           # The Leia SR weaver binding, loaded at run time (absent where SR-lib wasn't built).
           if [ -e "$build/sm64_leia_sr.dll" ]; then cp "$build/sm64_leia_sr.dll" "$stage"/; fi
           cp -r assets "$stage"/
-          (cd out && cmake -E tar cf "$name.zip" --format=zip "$name")
+          # The files sit at the zip's root: Windows' Extract All makes the folder named after the zip, so a folder
+          # inside the zip would unpack as <name>/<name>/.
+          (cd "$stage" && cmake -E tar cf "../$name.zip" --format=zip -- *)
           echo "name=$name" >> "$GITHUB_ENV"
 
       - name: Upload to the release
