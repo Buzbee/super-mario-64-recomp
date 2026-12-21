@@ -129,9 +129,9 @@ finding that explains the game's code goes here or beside that code.
   because the world is about five times Banjo's. Object culling (`obj_is_in_view`) widens by `recomp_get_stereo_cull_margin`,
   1 with stereo off. The title screen, the file select, the star select and the game over screen are the levels with no Mario object:
   `select_gfx_pool` tells `recomp_set_stereo_menu_scene` every frame which one is up: with `gMarioObject == NULL` it scans the object lists
-  for the file select's `bhvMenuButtonManager` (file select) or the star select's `bhvActSelector` (the world's depth), and neither is Mario's
-  head (title, game over). `src/game/stereo.cpp` sends RT64 the separation times 25% for the file select, and for the head the separation
-  times Menu Depth and Menu Convergence, both with Auto Convergence off. The head is behind the screen at the world's convergence; a plane farther than it brings it out. RT64 draws each eye at its own shape: half the window's with SbS (Full), at most 16:9 with the other
+  for the file select's `bhvMenuButtonManager` or the star select's `bhvActSelector` (both the world's depth), and neither is Mario's
+  head (title, game over). `src/game/stereo.cpp` sends RT64 the separation times Menu Depth and Menu Convergence (default 50) for the
+  head, with Auto Convergence off. The head is behind the screen at the world's convergence; a plane farther than it brings it out. RT64 draws each eye at its own shape: half the window's with SbS (Full), at most 16:9 with the other
   modes. Widescreen has to ask for that shape, not the window's (`stereo::eye_aspect_ratio`, used by `window_aspect_ratio`),
   or HUD pieces anchored to a side land outside what the eye shows. The web page has neither the options nor the compose
   shader.

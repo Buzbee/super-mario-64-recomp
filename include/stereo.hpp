@@ -16,11 +16,11 @@ namespace sm64::stereo {
     // The hotkeys: Ctrl or Alt with the arrows and Page Up and Page Down. Call once a frame.
     void poll_hotkeys();
 
-    // The menu scenes (patches/interpolation.c, STEREO_SCENE_*): the world (and the star select), the Mario head of the title
-    // and game over screens, and the file select.
-    enum class Scene : int { World = 0, MarioHead = 1, FileSelect = 2 };
-    // Which scene is up. With 3D on, the Mario head draws with Menu Depth and Menu Convergence and the file select with a
-    // fixed 25% of the separation, both with Auto Convergence off; the world with the settings as they are. Called every
+    // The menu scenes (patches/interpolation.c, STEREO_SCENE_*): the world (with the file select and the star select) and the
+    // Mario head of the title and game over screens.
+    enum class Scene : int { World = 0, MarioHead = 1 };
+    // Which scene is up. With 3D on, the Mario head draws with Menu Depth and Menu Convergence, with Auto Convergence
+    // off; the world with the settings as they are. Called every
     // frame; sends to the renderer only on a change. Safe to call from any thread.
     void set_menu_scene(int scene);
 

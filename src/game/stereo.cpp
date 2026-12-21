@@ -8,10 +8,10 @@
 // game is drawn once, as without it.
 //
 // Menu scenes: the title screen, the file select, the star select and the game over screen have no Mario object
-// (patches/interpolation.c tells set_menu_scene every frame which one is up, if any). Auto Convergence is off in the
-// first two kinds, so their depth is fixed: the file select gets the Stereo Separation times 25%, the Mario head of the
-// title and game over screens Menu Depth of it, with Menu Convergence for its zero-parallax plane (a plane farther than
-// the head brings it out of the screen). The star select and the world keep the settings as they are.
+// (patches/interpolation.c tells set_menu_scene every frame whether it is the Mario head of the title or game over
+// screen). That head gets the Stereo Separation times Menu Depth, with Auto Convergence off and Menu Convergence for its
+// zero-parallax plane (a plane farther than the head brings it out of the screen). The file select, the star select and
+// the world keep the settings as they are.
 #include "stereo.hpp"
 
 #include <algorithm>
@@ -67,12 +67,10 @@ namespace {
     SentConfig sent_config;
     bool have_sent_config = false;
     std::atomic<int> menu_scene{0};
-    std::atomic<uint32_t> menu_convergence_tenths{200};
-    // The file select's share of the separation, fixed.
-    constexpr double file_select_depth_percent = 25.0;
+    std::atomic<uint32_t> menu_convergence_tenths{500};
     std::atomic<uint32_t> menu_depth_percent{35};
 
-    // Sends the settings to the renderer, for a menu scene (0 the world, 1 the Mario head, 2 the file select) or the world.
+    // Sends the settings to the renderer, for a menu scene (0 the world, 1 the Mario head) or the world.
     void send_to_renderer(const SentConfig &c, int scene) {
         uint32_t separation = c.separation;
         uint32_t convergence = c.convergence;
@@ -80,9 +78,6 @@ namespace {
         if (scene == static_cast<int>(sm64::stereo::Scene::MarioHead)) {
             separation = static_cast<uint32_t>(std::lround(double(separation) * double(menu_depth_percent.load()) / 100.0));
             convergence = menu_convergence_tenths.load();
-            auto_convergence = false;
-        } else if (scene == static_cast<int>(sm64::stereo::Scene::FileSelect)) {
-            separation = static_cast<uint32_t>(std::lround(double(separation) * file_select_depth_percent / 100.0));
             auto_convergence = false;
         }
         recompui::renderer::set_stereo_config(c.mode, separation, convergence, c.hud_depth, auto_convergence,
@@ -214,7 +209,7 @@ void sm64::stereo::add_graphics_options(recomp::config::Config &config) {
         "Menu Depth",
         "How strong the depth is on Mario's head, on the title screen and the game over screen, as a percentage of <recomp-color primary>Stereo Separation</recomp-color>. "
         "<recomp-color primary>Auto Convergence</recomp-color> is off there, so its depth stays fixed; the game itself keeps the settings above. <recomp-color primary>0</recomp-color> shows it flat. "
-        "The file select is always 25% of the separation, and the star select has the game's.",
+        "The file select and the star select have the game's depth.",
         0, 100, 5, 0, false, 35
     );
     config.add_number_option(
@@ -222,7 +217,7 @@ void sm64::stereo::add_graphics_options(recomp::config::Config &config) {
         "Menu Convergence",
         "The distance to the zero-parallax plane for Mario's head, on the title screen and the game over screen, like <recomp-color primary>Stereo Convergence</recomp-color>. "
         "A plane farther than the head brings it out of the screen, a nearer one pushes it back: raise it until the head comes out as far as you like.",
-        0.1, 50, 0.1, 1, false, 20
+        0.1, 50, 0.1, 1, false, 50
     );
     config.add_bool_option(
         keys::auto_convergence,

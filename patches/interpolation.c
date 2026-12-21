@@ -960,11 +960,10 @@ static Gfx *sGfxPoolBase;
 // What recomp_set_stereo_menu_scene is told (the same values as sm64::stereo::Scene).
 #define STEREO_SCENE_WORLD 0
 #define STEREO_SCENE_HEAD 1
-#define STEREO_SCENE_FILE_SELECT 2
 
 // The menu screen up while Mario's object doesn't exist: the file select has a bhvMenuButtonManager and the star select a
-// bhvActSelector among its objects, and the title's and game over's Mario head has neither. The star select counts as the
-// world: its stars are a scene of their own, with the depth of the game's.
+// bhvActSelector among its objects, and the title's and game over's Mario head has neither. The file select and the star
+// select count as the world, with the depth of the game's.
 static s32 menu_stereo_scene(void) {
     s32 i, count;
     // The lists are made (gObjectLists is set) only as the first level or menu is loaded; before that, and in a frame
@@ -978,7 +977,7 @@ static s32 menu_stereo_scene(void) {
         for (count = 0; node != NULL && node != head && count < 512; count++) {
             const BehaviorScript *behavior = ((struct Object *) node)->behavior;
             if (behavior == segmented_to_virtual(BHV_MENU_BUTTON_MANAGER)) {
-                return STEREO_SCENE_FILE_SELECT;
+                return STEREO_SCENE_WORLD;
             }
             if (behavior == segmented_to_virtual(BHV_ACT_SELECTOR)) {
                 return STEREO_SCENE_WORLD;
@@ -1001,8 +1000,8 @@ RECOMP_PATCH void select_gfx_pool(void) {
     gEXEnable(gDisplayListHead++);
 
     // The title screen, the file select, the star select and the game over screen have no Mario object, which every level
-    // has. Their stereoscopic 3D is told apart (src/game/stereo.cpp): the file select (its button manager) has a fixed
-    // depth, the title's and game over's Mario head its own, and the star select (its act selector) is the world's.
+    // has. Their stereoscopic 3D is told apart (src/game/stereo.cpp): the title's and game over's Mario head has its own,
+    // and the file select and the star select (their button manager and act selector) have the world's.
     recomp_set_stereo_menu_scene(gMarioObject != NULL ? STEREO_SCENE_WORLD : menu_stereo_scene());
 }
 
