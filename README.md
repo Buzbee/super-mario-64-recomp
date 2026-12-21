@@ -55,7 +55,7 @@ has an Original value that runs the game as it shipped.
   plane in when something would pop out too far (Comfort Target says how far), and HUD Depth (-100 to 100 %) moves the
   HUD, the dialogs and the text off the screen plane; Menu Depth (a percentage of the separation, with Auto Convergence off)
   and Menu Convergence set the depth of Mario's head on the title screen and the game over screen (a convergence farther than
-  the head brings it out of the screen); the file select and the star select have the game's depth; Ghost Reduction and 3D Gamma tune the picture for the display.
+  the head brings it out of the screen); Menu Separation sets the depth of the file select and the star select, apart from the game's; Ghost Reduction and 3D Gamma tune the picture for the display.
   The sky is flat art, so it stays behind the world, and objects at the sides are not culled for one eye. While
   playing, Ctrl and the arrows change the separation (left, right) and the convergence (up, down), Ctrl and Page
   Up or Down the HUD depth, and Alt in place of Ctrl takes bigger steps. Not on the web page. It draws every frame
