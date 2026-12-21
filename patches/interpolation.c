@@ -966,11 +966,16 @@ static Gfx *sGfxPoolBase;
 // bhvActSelector among its objects, and the title's and game over's Mario head has neither. The star select counts as the
 // world: its stars are a scene of their own, with the depth of the game's.
 static s32 menu_stereo_scene(void) {
-    s32 i;
+    s32 i, count;
+    // The lists are made (gObjectLists is set) only as the first level or menu is loaded; before that, and in a frame
+    // where one is half made, there is nothing to look at.
+    if (gObjectLists == NULL) {
+        return STEREO_SCENE_HEAD;
+    }
     for (i = 0; i < NUM_OBJ_LISTS; i++) {
         struct ObjectNode *head = &gObjectLists[i];
         struct ObjectNode *node = head->next;
-        while (node != NULL && node != head) {
+        for (count = 0; node != NULL && node != head && count < 512; count++) {
             const BehaviorScript *behavior = ((struct Object *) node)->behavior;
             if (behavior == segmented_to_virtual(BHV_MENU_BUTTON_MANAGER)) {
                 return STEREO_SCENE_FILE_SELECT;
