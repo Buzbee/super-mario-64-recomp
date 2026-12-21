@@ -37,7 +37,7 @@ s32 recomp_get_draw_distance_scale(void);
 s32 recomp_get_cannon_reticle(void);
 s32 recomp_get_screen_border(s32 original);
 f32 recomp_get_stereo_cull_margin(void);
-void recomp_set_stereo_menu_scene(s32 menu);
+void recomp_set_stereo_menu_scene(s32 scene);
 void recomp_hires_font_scan(Gfx *list);
 
 // shader_survey.c, called once a frame from display_and_vsync.

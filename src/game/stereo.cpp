@@ -7,9 +7,11 @@
 // -100 to 100 % and the Ctrl and Alt hotkeys (poll_hotkeys). With Stereoscopic 3D Off, everything here is inert: the
 // game is drawn once, as without it.
 //
-// Menu Depth: the title screen, the file select and the game over screen have no Mario object (patches/interpolation.c
-// tells set_menu_scene every frame). While one is up the renderer gets the Stereo Separation times Menu Depth, and Auto
-// Convergence off, so their depth is fixed; the world keeps the settings as they are.
+// Menu scenes: the title screen, the file select, the star select and the game over screen have no Mario object
+// (patches/interpolation.c tells set_menu_scene every frame which one is up, if any). Auto Convergence is off in the
+// first two kinds, so their depth is fixed: the file select gets the Stereo Separation times 25%, the Mario head of the
+// title and game over screens Menu Depth of it, with Menu Convergence for its zero-parallax plane (a plane farther than
+// the head brings it out of the screen). The star select and the world keep the settings as they are.
 #include "stereo.hpp"
 
 #include <algorithm>
@@ -41,6 +43,7 @@ namespace {
         const char *const ghost_black_floor = "stereo_ghost_black_floor";
         const char *const gamma = "stereo_gamma";
         const char *const menu_depth = "stereo_menu_depth";
+        const char *const menu_convergence = "stereo_menu_convergence";
     }
 
     // Written by the config callbacks, read by the game thread's culling hook.
@@ -63,18 +66,26 @@ namespace {
     std::mutex sent_mutex;
     SentConfig sent_config;
     bool have_sent_config = false;
-    std::atomic<bool> menu_scene{false};
+    std::atomic<int> menu_scene{0};
+    std::atomic<uint32_t> menu_convergence_tenths{200};
+    // The file select's share of the separation, fixed.
+    constexpr double file_select_depth_percent = 25.0;
     std::atomic<uint32_t> menu_depth_percent{35};
 
-    // Sends the settings to the renderer, for a menu screen or for the world.
-    void send_to_renderer(const SentConfig &c, bool menu) {
+    // Sends the settings to the renderer, for a menu scene (0 the world, 1 the Mario head, 2 the file select) or the world.
+    void send_to_renderer(const SentConfig &c, int scene) {
         uint32_t separation = c.separation;
+        uint32_t convergence = c.convergence;
         bool auto_convergence = c.auto_convergence;
-        if (menu) {
+        if (scene == static_cast<int>(sm64::stereo::Scene::MarioHead)) {
             separation = static_cast<uint32_t>(std::lround(double(separation) * double(menu_depth_percent.load()) / 100.0));
+            convergence = menu_convergence_tenths.load();
+            auto_convergence = false;
+        } else if (scene == static_cast<int>(sm64::stereo::Scene::FileSelect)) {
+            separation = static_cast<uint32_t>(std::lround(double(separation) * file_select_depth_percent / 100.0));
             auto_convergence = false;
         }
-        recompui::renderer::set_stereo_config(c.mode, separation, c.convergence, c.hud_depth, auto_convergence,
+        recompui::renderer::set_stereo_config(c.mode, separation, convergence, c.hud_depth, auto_convergence,
             c.comfort_biased, c.ghost_contrast, c.ghost_black_floor, c.gamma_percent);
     }
 
@@ -113,6 +124,8 @@ void sm64::stereo::push_config_to_renderer() {
     current_frustum_margin.store(mode == StereoMode::Off ? 1.0f : 1.0f + 2.0f * 0.002f * float(separation));
 
     menu_depth_percent.store(std::min(whole_number(config, keys::menu_depth), 100U));
+    menu_convergence_tenths.store(static_cast<uint32_t>(std::max(
+        std::lround(option_value<double>(config, keys::menu_convergence) * 10.0), 1L)));
 
     SentConfig c;
     c.mode = mode;
@@ -131,13 +144,13 @@ void sm64::stereo::push_config_to_renderer() {
     send_to_renderer(c, menu_scene.load());
 }
 
-void sm64::stereo::set_menu_scene(bool menu) {
-    if (menu_scene.exchange(menu) == menu) {
+void sm64::stereo::set_menu_scene(int scene) {
+    if (menu_scene.exchange(scene) == scene) {
         return;
     }
     const std::lock_guard<std::mutex> lock(sent_mutex);
     if (have_sent_config) {
-        send_to_renderer(sent_config, menu);
+        send_to_renderer(sent_config, scene);
     }
 }
 
@@ -199,9 +212,17 @@ void sm64::stereo::add_graphics_options(recomp::config::Config &config) {
     config.add_number_option(
         keys::menu_depth,
         "Menu Depth",
-        "How strong the depth is on the title screen, the file select and the game over screen, as a percentage of <recomp-color primary>Stereo Separation</recomp-color>. "
-        "<recomp-color primary>Auto Convergence</recomp-color> is off there, so their depth stays fixed; the game itself keeps the settings above. <recomp-color primary>0</recomp-color> shows those screens flat.",
+        "How strong the depth is on Mario's head, on the title screen and the game over screen, as a percentage of <recomp-color primary>Stereo Separation</recomp-color>. "
+        "<recomp-color primary>Auto Convergence</recomp-color> is off there, so its depth stays fixed; the game itself keeps the settings above. <recomp-color primary>0</recomp-color> shows it flat. "
+        "The file select is always 25% of the separation, and the star select has the game's.",
         0, 100, 5, 0, false, 35
+    );
+    config.add_number_option(
+        keys::menu_convergence,
+        "Menu Convergence",
+        "The distance to the zero-parallax plane for Mario's head, on the title screen and the game over screen, like <recomp-color primary>Stereo Convergence</recomp-color>. "
+        "A plane farther than the head brings it out of the screen, a nearer one pushes it back: raise it until the head comes out as far as you like.",
+        0.1, 50, 0.1, 1, false, 20
     );
     config.add_bool_option(
         keys::auto_convergence,
@@ -235,7 +256,7 @@ void sm64::stereo::add_graphics_options(recomp::config::Config &config) {
         1.0, 2.0, 0.05, 2, false, 1.0
     );
     static const char *const mode_dependents[] = {
-        keys::separation, keys::convergence, keys::hud_depth, keys::menu_depth, keys::auto_convergence,
+        keys::separation, keys::convergence, keys::hud_depth, keys::menu_depth, keys::menu_convergence, keys::auto_convergence,
         keys::comfort_target, keys::ghost_contrast, keys::ghost_black_floor, keys::gamma
     };
     for (const char *dependent : mode_dependents) {
@@ -252,7 +273,7 @@ void sm64::stereo::add_graphics_options(recomp::config::Config &config) {
         push_config_to_renderer();
     };
     static const char *const all_options[] = {
-        keys::mode, keys::separation, keys::convergence, keys::hud_depth, keys::menu_depth, keys::auto_convergence,
+        keys::mode, keys::separation, keys::convergence, keys::hud_depth, keys::menu_depth, keys::menu_convergence, keys::auto_convergence,
         keys::comfort_target, keys::ghost_contrast, keys::ghost_black_floor, keys::gamma
     };
     for (const char *key : all_options) {

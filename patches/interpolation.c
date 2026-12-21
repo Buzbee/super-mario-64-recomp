@@ -953,6 +953,37 @@ RECOMP_PATCH Gfx *geo_draw_mario_head_goddard(s32 callContext, struct GraphNode 
 static Gfx sGfxPoolsExt[2][EXT_GFX_POOL_SIZE];
 static Gfx *sGfxPoolBase;
 
+// The menu screens' behaviours, by their addresses in the behaviors' segment (0x13), as draw_distance.c does.
+#define BHV_MENU_BUTTON_MANAGER ((const BehaviorScript *) 0x13003008)
+#define BHV_ACT_SELECTOR ((const BehaviorScript *) 0x13003048)
+
+// What recomp_set_stereo_menu_scene is told (the same values as sm64::stereo::Scene).
+#define STEREO_SCENE_WORLD 0
+#define STEREO_SCENE_HEAD 1
+#define STEREO_SCENE_FILE_SELECT 2
+
+// The menu screen up while Mario's object doesn't exist: the file select has a bhvMenuButtonManager and the star select a
+// bhvActSelector among its objects, and the title's and game over's Mario head has neither. The star select counts as the
+// world: its stars are a scene of their own, with the depth of the game's.
+static s32 menu_stereo_scene(void) {
+    s32 i;
+    for (i = 0; i < NUM_OBJ_LISTS; i++) {
+        struct ObjectNode *head = &gObjectLists[i];
+        struct ObjectNode *node = head->next;
+        while (node != NULL && node != head) {
+            const BehaviorScript *behavior = ((struct Object *) node)->behavior;
+            if (behavior == segmented_to_virtual(BHV_MENU_BUTTON_MANAGER)) {
+                return STEREO_SCENE_FILE_SELECT;
+            }
+            if (behavior == segmented_to_virtual(BHV_ACT_SELECTOR)) {
+                return STEREO_SCENE_WORLD;
+            }
+            node = node->next;
+        }
+    }
+    return STEREO_SCENE_HEAD;
+}
+
 RECOMP_PATCH void select_gfx_pool(void) {
     Gfx *buffer = sGfxPoolsExt[gGlobalTimer % 2];
 
@@ -964,9 +995,10 @@ RECOMP_PATCH void select_gfx_pool(void) {
     sGfxPoolBase = buffer;
     gEXEnable(gDisplayListHead++);
 
-    // The title screen, the file select and the game over screen have no Mario object, which every level has: they get
-    // Menu Depth's stereoscopic 3D instead of the world's (src/game/stereo.cpp).
-    recomp_set_stereo_menu_scene(gMarioObject == NULL);
+    // The title screen, the file select, the star select and the game over screen have no Mario object, which every level
+    // has. Their stereoscopic 3D is told apart (src/game/stereo.cpp): the file select (its button manager) has a fixed
+    // depth, the title's and game over's Mario head its own, and the star select (its act selector) is the world's.
+    recomp_set_stereo_menu_scene(gMarioObject != NULL ? STEREO_SCENE_WORLD : menu_stereo_scene());
 }
 
 // The game's, with the list's start and length taken from the pool above (render_init's first frame uses the game's).
