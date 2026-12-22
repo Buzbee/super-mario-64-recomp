@@ -65,7 +65,7 @@
 #include "window_icon_bmp.h"
 #endif
 
-const std::string version_string = "0.1.16-3d.2";
+const std::string version_string = "0.1.16-3d.3";
 
 template<typename... Ts>
 void exit_error(const char* str, Ts ...args) {
