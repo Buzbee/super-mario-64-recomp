@@ -70,7 +70,7 @@ namespace {
     std::atomic<int> menu_scene{0};
     std::atomic<uint32_t> menu_convergence_tenths{500};
     std::atomic<uint32_t> menu_depth_percent{35};
-    std::atomic<uint32_t> menu_separation{2};
+    std::atomic<uint32_t> menu_separation{1};
 
     // Sends the settings to the renderer, for a menu scene (0 the world, 1 the Mario head, 2 the file select and star select) or the world.
     void send_to_renderer(const SentConfig &c, int scene) {
@@ -214,7 +214,7 @@ void sm64::stereo::add_graphics_options(recomp::config::Config &config) {
         "Menu Separation",
         "The depth strength on the file select and the star select, in the same units as <recomp-color primary>Stereo Separation</recomp-color>, which keeps the rest of the game. "
         "The other settings, such as <recomp-color primary>Stereo Convergence</recomp-color> and <recomp-color primary>Auto Convergence</recomp-color>, stay as they are there.",
-        0, 50, 1, 0, false, 2
+        0, 50, 1, 0, false, 1
     );
     config.add_number_option(
         keys::menu_depth,
