@@ -21,11 +21,15 @@ RecompFrontend-0004    a Hotkeys section on the Controls tab: Save State, Load S
 RecompFrontend-0005    Xbox Share and PlayStation touchpad: added to the controller mapping when a driver reports them only as extra buttons, so
                         they can be bound on the Controls tab.
 RecompFrontend-0006    the launcher menu lets go of the mouse hover when the controller takes over, so two options no longer look selected
+RecompFrontend-0007    a file the game handles itself (a GLideN64 .htc or .hts) is copied into the mods folder by the Mods menu's
+                       installer, and the game is called before the menu rescans the mods folder (src/game/gliden64_packs.cpp)
 rt64-0001              stereoscopic 3D: a second pass per frame for the other eye, the per-eye projections, and the
                        compose, depth sampling (Auto Convergence) and Leia SR paths
 rt64-0002              stereoscopic 3D: a frame with no interpolation target draws the right eye into the last color image
                        it drew, so that eye is not left empty (the first frames after a start, some screens)
 rt64-0003              the image that fallback draws the right eye into is the one the present shows as the left eye
+rt64-0004              RT64 works out a texture's GLideN64 (Rice) name as the game loads it and finds a pack's replacement by it
+                       when the pack's rt64.json has "autoPath": "rice" (from Banjo-Tooie Recompiled's)
 plume-0001             a texture-to-buffer copy on Vulkan and D3D12, which Auto Convergence reads the depth with
                        (plume is rt64's own submodule)
 ```

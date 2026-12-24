@@ -133,9 +133,15 @@ The Mods tab lists what is in the `mods` folder in the settings' folder (above),
 two kinds:
 
 - **Texture packs** made for RT64 (`.rtz`, a zip holding an `rt64.json`): RT64 finds a texture by a hash of what the
-  game loads, so a pack made with RT64's texture tools for this ROM works. Packs for other kinds of renderer do not
-  load: the PC ports' (sm64ex, Render96, which replace the PNG files of their build by name) and GLideN64's or Rice's
-  (`.hts`, `.htc`, folders of PNGs named by their hashes).
+  game loads, so a pack made with RT64's texture tools for this ROM works. A pack whose textures have GLideN64 (Rice)
+  names, with `"autoPath": "rice"` in its `rt64.json`, needs no dumped textures: RT64 works out each texture's Rice name
+  as the game loads it. A GLideN64 pack (`.htc`, old or current, or `.hts`) installs from the Mods menu (Install Mods,
+  or drop the file onto the menu) or goes in the `mods` folder; when the launcher opens, or the Mods menu is
+  refreshed, a prompt asks whether to convert it, whether to upscale it (None, 2x or 4x with a bicubic filter, 4x being
+  large) and whether to make a folder or an `.rtz`, then converts it once and turns it on like any mod (not while a
+  game is running). The scripts in [`tools/texture_packs/`](tools/texture_packs/) do the same from the command line. The
+  packs hold no texture of the game: they are made from a pack someone else made. Packs for other kinds of renderer do
+  not load: the PC ports' (sm64ex, Render96, which replace the PNG files of their build by name).
 - **Code mods** (`.nrm`) built for this recomp with N64Recomp's mod tool against `syms/`, for the game ID `sm64`. A
   mod made for another recomp (Zelda64Recomp's, BanjoRecomp's) is another game's and doesn't load.
 

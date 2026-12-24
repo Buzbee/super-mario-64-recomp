@@ -263,6 +263,10 @@ target_sources(SuperMario64Recompiled PRIVATE
     ${CMAKE_SOURCE_DIR}/src/game/monitor.cpp
     ${CMAKE_SOURCE_DIR}/lib/xbrz/xbrz.cpp
 )
+if (NOT EMSCRIPTEN)
+    # GLideN64 texture packs (.htc, .hts), converted when the player agrees (not on the web page: no mods folder).
+    target_sources(SuperMario64Recompiled PRIVATE ${CMAKE_SOURCE_DIR}/src/game/gliden64_packs.cpp)
+endif()
 # Leia SR (Simulated Reality) glasses-free output. The SDK binding is sm64_leia_sr.dll (src/leia/sm64_leia_sr.cpp), which
 # RT64 loads at run time from next to the executable: neither the executable nor RT64 links anything of the SDK. It is
 # built against lib/SR-lib (the SDK's CMake package: import libraries only, the SR runtime stays in the player's SR

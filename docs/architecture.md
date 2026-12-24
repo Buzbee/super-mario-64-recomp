@@ -198,6 +198,13 @@ finding that explains the game's code goes here or beside that code.
 - **Input lag** (`patches/enhancements.c`). The game triple-buffers and swaps to the frame drawn the frame before
   (`sRenderedFramebuffer`); Reduced swaps to the one just sent. RT64 presents a swap after the task that draws it, so
   nothing tears.
+- **Texture packs** (`runtime-patches/rt64-0004-*`, `src/game/gliden64_packs.cpp`, `tools/texture_packs/`). RT64 finds a
+  replacement by a hash of the texture's TMEM contents. A pack made for GLideN64 names its textures by their Rice hash
+  instead, so `rt64-0004` makes RT64 work the Rice name out as each texture loads (the replacement database's
+  `autoPath: rice`) and the pack needs nothing dumped. `gliden64_packs.cpp` takes a `.htc` or `.hts` straight from the
+  Mods menu (RecompFrontend's installer copies it in, `RecompFrontend-0007`) and converts it, when the player agrees,
+  into a Rice-named PNG pack with an `rt64.json` whose auto path is Rice; its header has the file formats. Written
+  without running the game: whether a Rice name matches an SM64 texture has not been seen.
 - **Hi-res Font** (`src/game/hires_font.cpp`, its header says how), Original by default (the game's own pixel art) and
   On as the option, the one enhancement whose default is Original. On, the game makes its own texture pack from the ROM
   as it plays: each frame's list is walked, every texture drawn inside the game's text and HUD lists is hashed as RT64
