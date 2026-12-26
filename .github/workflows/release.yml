@@ -1,9 +1,11 @@
-# Builds the game's Windows package, and its Linux archive and Flatpak bundle, from the ROM. Started by hand from the Actions tab, it makes a draft "Test build"
-# release holding the zip (drafts are visible only to the repository's collaborators). A pushed version tag (v<version_string>
-# in src/main/main.cpp) builds the same package and publishes it as the release for that tag, with releases/<tag>.md as its
-# notes. The Linux archive is tools/release.sh linux's, built in tools/docker/Dockerfile.linux's image, and the Flatpak
-# packs the same build (flatpak/): the game's code is recompiled from the ROM, which a Flatpak build can't have, so it
-# can't build from source there. The packages hold no ROM: players pick theirs with Load ROM.
+# Builds the game's Windows package, and its Linux archive and Flatpak bundle, from the ROM. A push to main builds all of
+# them and replaces the one release, "Rolling Release" (tag rolling), with them: no version tags. Started by hand from
+# the Actions tab on any branch, it builds the files as workflow artifacts only (Windows alone by default; untick
+# windows_only for Linux too), and publishes nothing unless it is run on main with windows_only unticked. Each file is
+# uploaded as its own artifact, not zipped again. The Linux archive is tools/release.sh linux's, built in
+# tools/docker/Dockerfile.linux's image, and the Flatpak packs the same build (flatpak/): the game's code is recompiled
+# from the ROM, which a Flatpak build can't have, so it can't build from source there. The packages hold no ROM:
+# players pick theirs with Load ROM.
 #
 # The build needs the ROM (RecompiledFuncs/ is generated from it), so the workflow reads it from a private repository.
 # Setup, once:
@@ -12,8 +14,9 @@
 #   3. In this repository's Settings > Secrets and variables > Actions, add the secrets ROM_REPO (owner/name of the
 #      private repository) and ROM_REPO_TOKEN (the token).
 #
-# It has no pull request trigger and no branch push trigger, so the ROM token never reaches code from a fork or a branch
-# someone else pushed (a tag is pushed by someone with write access). It uses no third-party actions: git and the GitHub CLI, both on GitHub's runners.
+# It has no pull request trigger and pushes only on main, so the ROM token never reaches code from a fork or a branch
+# someone else pushed (main is pushed by someone with write access). Besides git and the GitHub CLI it uses GitHub's own
+# upload-artifact and download-artifact.
 #
 # The symbols in syms/ are committed, so the decomp isn't built here (tools/build_decomp.sh still runs only where
 # Docker and the ROM are).
@@ -21,19 +24,19 @@ name: release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
     inputs:
       windows_only:
-        description: 'Build only the Windows package (a quicker test build)'
+        description: 'Build only the Windows package (the default for test builds); untick for Linux too'
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -56,16 +59,6 @@ jobs:
         run: |
           git clone -q --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
-
-      - name: Check the tag matches the version in the source
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(sed -nE 's/^const std::string version_string = "([^"]*)";.*/\1/p' src/main/main.cpp)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::the tag $GITHUB_REF_NAME doesn't match version $version in src/main/main.cpp: update one of them, and tag again"
-            exit 1
-          fi
-          [ -f "releases/$GITHUB_REF_NAME.md" ] || { echo "::error::releases/$GITHUB_REF_NAME.md (the release notes) is missing"; exit 1; }
 
       - name: Get the ROM
         env:
@@ -136,8 +129,7 @@ jobs:
       - name: Package
         run: |
           build=build/release-windows
-          if [ "$GITHUB_REF_TYPE" = tag ]; then label="$GITHUB_REF_NAME"; else label="test-$GITHUB_RUN_NUMBER"; fi
-          name="SuperMario64Recompiled-$label-windows-x64"
+          name="SuperMario64Recompiled-${GITHUB_SHA::7}-windows-x64"
           stage="out/$name"
           mkdir -p "$stage"
           cp "$build"/{SuperMario64Recompiled.exe,SDL2.dll,dxil.dll,dxcompiler.dll} recompcontrollerdb.txt recomplauncher.json COPYING "$stage"/
@@ -149,20 +141,15 @@ jobs:
           (cd "$stage" && cmake -E tar cf "../$name.zip" --format=zip -- *)
           echo "name=$name" >> "$GITHUB_ENV"
 
-      - name: Upload to the release
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$GITHUB_REF_NAME" "out/$name.zip" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "Super Mario 64: Recompiled $GITHUB_REF_NAME" --notes-file "releases/$GITHUB_REF_NAME.md"
-          else
-            tag="test-build-$GITHUB_RUN_NUMBER"
-            gh release create "$tag" "out/$name.zip" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-              --title "Test build $GITHUB_RUN_NUMBER" --notes "Test build of $GITHUB_SHA (not published)."
-          fi
+      # One file, uploaded as it is (archive: false), so the release holds the zip, not a zip of it.
+      - name: Upload the zip
+        uses: actions/upload-artifact@v7
+        with:
+          path: out/${{ env.name }}.zip
+          archive: false
+          if-no-files-found: error
 
-  # After the Windows job, which makes the release these files are added to.
   linux:
-    needs: windows
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.windows_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -205,7 +192,48 @@ jobs:
           flatpak-builder --user --force-clean --repo=repo builddir "flatpak/$id.json"
           flatpak build-bundle repo "out/$base.flatpak" "$id" --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
-      - name: Upload to the release
+      - name: Name the files
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="test-build-${{ github.run_number }}"; fi
-          gh release upload "$tag" out/*.tar.gz out/*.flatpak --repo "$GITHUB_REPOSITORY" --clobber
+          [ "$(ls out/*.tar.gz | wc -l)" = 1 ] && [ "$(ls out/*.flatpak | wc -l)" = 1 ]
+          echo "archive=$(ls out/*.tar.gz)" >> "$GITHUB_ENV"
+          echo "flatpak=$(ls out/*.flatpak)" >> "$GITHUB_ENV"
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.archive }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload the Flatpak
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.flatpak }}
+          archive: false
+          if-no-files-found: error
+
+  # Replaces the one release with these files. Only main publishes, and not a Windows-only run.
+  publish:
+    needs: [windows, linux]
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || !inputs.windows_only) && !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the files
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '*'
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the Rolling Release
+        run: |
+          ls -l dist
+          short="${GITHUB_SHA::7}"
+          {
+            echo "Build of main at commit $short, replaced by each push to main."
+            echo
+            echo "The Windows zip (unzip it anywhere and run the .exe), the Linux archive and the Flatpak bundle. They hold no ROM: pick yours with Load ROM."
+          } > notes.md
+          gh release delete rolling --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create rolling dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Rolling Release" --notes-file notes.md
